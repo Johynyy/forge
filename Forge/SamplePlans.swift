@@ -1,33 +1,44 @@
 import Foundation
 
-/// Beispielpläne zum Ausprobieren, bis dein eigener Plan eingetragen ist.
+/// Startpläne: Ganzkörper 3× pro Woche, Fokus auf Breite (Latissimus + seitliche Schulter),
+/// Oberkörper und Arme. Beine etwas weniger. Vorwiegend Maschinen; Seitheben und Curls mit Kurzhanteln.
 enum SamplePlans {
-    private static func pe(_ name: String, _ sets: Int, _ min: Int, _ max: Int, rest: Int = 120, warmup: Int = 0) -> PlanExercise {
-        PlanExercise(exerciseId: ExerciseLibrary.slug(name), sets: sets, warmupSets: warmup, repMin: min, repMax: max, restSeconds: rest)
+    private static func pe(_ name: String, _ sets: Int, _ min: Int, _ max: Int, rest: Int = 120, warmup: Int = 0, inc: Double? = nil) -> PlanExercise {
+        PlanExercise(exerciseId: ExerciseLibrary.slug(name), sets: sets, warmupSets: warmup, repMin: min, repMax: max, restSeconds: rest, increment: inc)
     }
 
     static var all: [WorkoutPlan] {
         [
-            WorkoutPlan(name: "Push", exercises: [
-                pe("Bankdrücken (Langhantel)", 3, 6, 10, rest: 180, warmup: 2),
-                pe("Schrägbankdrücken (Kurzhantel)", 3, 8, 12, rest: 150),
-                pe("Schulterdrücken sitzend (Kurzhantel)", 3, 8, 12, rest: 120),
-                pe("Seitheben (Kurzhantel)", 3, 12, 15, rest: 75),
+            WorkoutPlan(name: "Ganzkörper A", exercises: [
+                pe("Brustpresse (Maschine)", 3, 6, 10, rest: 150, warmup: 1),
+                pe("Latziehen (Maschine)", 3, 8, 12, rest: 120, warmup: 1),
+                pe("Beinpresse", 3, 8, 12, rest: 150, warmup: 1),
+                pe("Rudern sitzend (Maschine)", 2, 10, 12, rest: 120),
+                pe("Beinstrecker (Maschine)", 2, 12, 15, rest: 90),
+                pe("Seitheben (Kurzhantel)", 4, 12, 15, rest: 60),
+                pe("Kurzhantelcurls", 3, 8, 12, rest: 75),
                 pe("Trizepsdrücken am Kabel (Seil)", 3, 10, 15, rest: 75)
             ]),
-            WorkoutPlan(name: "Pull", exercises: [
-                pe("Klimmzüge", 3, 6, 10, rest: 150),
-                pe("Langhantelrudern (vorgebeugt)", 3, 8, 12, rest: 150, warmup: 1),
-                pe("Latziehen (eng, neutral)", 3, 10, 12, rest: 120),
-                pe("Face Pulls", 3, 12, 15, rest: 75),
-                pe("SZ-Curls", 3, 8, 12, rest: 75)
-            ]),
-            WorkoutPlan(name: "Beine", exercises: [
-                pe("Kniebeugen (Langhantel, High Bar)", 3, 6, 10, rest: 180, warmup: 2),
-                pe("Rumänisches Kreuzheben (Langhantel)", 3, 8, 12, rest: 150),
-                pe("Beinpresse", 3, 10, 15, rest: 120),
+            WorkoutPlan(name: "Ganzkörper B", exercises: [
+                pe("Schräge Brustpresse (Maschine)", 3, 8, 12, rest: 150, warmup: 1),
+                pe("Latziehen (eng, neutral)", 3, 8, 12, rest: 120),
+                pe("Schulterpresse (Maschine)", 3, 8, 12, rest: 120, warmup: 1),
                 pe("Beinbeuger sitzend", 3, 10, 15, rest: 90),
-                pe("Wadenheben stehend (Maschine)", 4, 10, 15, rest: 60)
+                pe("Pullover-Maschine", 2, 12, 15, rest: 90),
+                pe("Seitheben (Kurzhantel)", 3, 12, 20, rest: 60),
+                pe("Hammercurls", 3, 10, 12, rest: 75),
+                pe("Dip-Maschine sitzend", 3, 8, 12, rest: 90)
+            ]),
+            WorkoutPlan(name: "Ganzkörper C", exercises: [
+                pe("Hackenschmidt-Kniebeugen (Hack Squat)", 3, 8, 12, rest: 150, warmup: 1),
+                pe("Brustpresse (Maschine)", 3, 10, 12, rest: 120),
+                pe("Rudermaschine (Brust gestützt)", 3, 8, 12, rest: 120),
+                pe("Latziehen einarmig", 2, 10, 12, rest: 90),
+                pe("Beinbeuger liegend", 2, 10, 15, rest: 90),
+                pe("Seitheben (Kurzhantel)", 3, 12, 20, rest: 60),
+                pe("Reverse Butterfly (Maschine)", 2, 12, 15, rest: 60),
+                pe("Schrägbankcurls (Kurzhantel)", 3, 10, 12, rest: 75),
+                pe("Überkopf-Trizepsstrecken am Kabel (Seil)", 3, 10, 15, rest: 75)
             ])
         ]
     }
