@@ -1,0 +1,295 @@
+# Format: Name|Hauptmuskeln|Nebenmuskeln|Gerät|C=Grundübung, I=Isolation
+# Muskeln: br sv ss sh bi tr ua ba sb tz lat or ur ge qu bb ad ab wa
+# Geräte: LH KH M K KG SZ KB MP B S
+# --- Brust
+Bankdrücken (Langhantel)|br|sv,tr|LH|C
+Bankdrücken mit Pause|br|sv,tr|LH|C
+Schrägbankdrücken (Langhantel)|br|sv,tr|LH|C
+Negativ-Bankdrücken (Langhantel)|br|tr,sv|LH|C
+Bankdrücken (Kurzhantel)|br|sv,tr|KH|C
+Schrägbankdrücken (Kurzhantel)|br|sv,tr|KH|C
+Negativ-Bankdrücken (Kurzhantel)|br|tr,sv|KH|C
+Bodendrücken (Kurzhantel)|br|tr|KH|C
+Fliegende (Kurzhantel)|br|sv|KH|I
+Schräge Fliegende (Kurzhantel)|br|sv|KH|I
+Bankdrücken (Multipresse)|br|sv,tr|MP|C
+Schrägbankdrücken (Multipresse)|br|sv,tr|MP|C
+Brustpresse (Maschine)|br|sv,tr|M|C
+Schräge Brustpresse (Maschine)|br|sv,tr|M|C
+Hammer-Strength-Brustpresse|br|sv,tr|M|C
+Butterfly (Maschine)|br|sv|M|I
+Kabel-Crossover (hoch nach tief)|br|sv|K|I
+Kabel-Crossover (tief nach hoch)|br|sv|K|I
+Kabel-Fliegende (mittel)|br|sv|K|I
+Brustpresse am Kabel (einarmig)|br|sv,tr|K|C
+Dips (Brustfokus)|br|tr,sv|KG|C
+Dips (Maschine, unterstützt)|br|tr|M|C
+Liegestütze|br|tr,sv,ba|KG|C
+Liegestütze (Füsse erhöht)|br|sv,tr|KG|C
+Überzüge (Kurzhantel)|br|lat,tr|KH|I
+Svend-Press (Hantelscheibe)|br|sv|S|I
+Landmine-Press (beidarmig)|br|sv,tr|LH|C
+# --- Rücken
+Klimmzüge|lat|bi,or|KG|C
+Klimmzüge (Untergriff)|lat|bi|KG|C
+Klimmzüge (eng, neutral)|lat|bi,or|KG|C
+Klimmzüge mit Zusatzgewicht|lat|bi,or|S|C
+Klimmzüge (Maschine, unterstützt)|lat|bi,or|M|C
+Latziehen (breit)|lat|bi,or|K|C
+Latziehen (eng, neutral)|lat|bi,or|K|C
+Latziehen (Untergriff)|lat|bi|K|C
+Latziehen einarmig|lat|bi|K|C
+Latziehen (Maschine)|lat|bi,or|M|C
+Überzüge am Kabel (gestreckte Arme)|lat|tr|K|I
+Pullover-Maschine|lat||M|I
+Langhantelrudern (vorgebeugt)|or|lat,bi,sh,ur|LH|C
+Langhantelrudern (Untergriff)|lat|or,bi|LH|C
+Pendlay-Rudern|or|lat,bi,ur|LH|C
+T-Bar-Rudern|or|lat,bi,sh|LH|C
+T-Bar-Rudern (Maschine)|or|lat,bi|M|C
+Meadows-Rudern|lat|or,bi|LH|C
+Seal-Rudern|or|lat,sh,bi|LH|C
+Rudern (Multipresse)|or|lat,bi|MP|C
+Kurzhantelrudern einarmig|lat|or,bi,sh|KH|C
+Kurzhantelrudern auf der Schrägbank|or|lat,sh,bi|KH|C
+Kroc-Rudern|lat|or,bi,ua|KH|C
+Renegade-Rudern|or|lat,ba|KH|C
+Kabelrudern sitzend (eng)|or|lat,bi|K|C
+Kabelrudern sitzend (breit)|or|sh,lat,bi|K|C
+Rudern einarmig am Kabel|lat|or,bi|K|C
+Rudermaschine (Brust gestützt)|or|lat,bi,sh|M|C
+Rudern sitzend (Maschine)|or|lat,bi|M|C
+Hammer-Strength-Rudern|or|lat,bi|M|C
+Körpergewichtsrudern (Inverted Rows)|or|lat,bi|KG|C
+Kreuzheben (konventionell)|ur|ge,bb,qu,tz,ua|LH|C
+Kreuzheben (Sumo)|ge|qu,ad,ur,bb|LH|C
+Defizit-Kreuzheben|ur|ge,bb,qu|LH|C
+Rack Pulls|ur|ge,tz,or|LH|C
+Trap-Bar-Kreuzheben|qu|ge,ur,bb,tz|S|C
+Rückenstrecker (Hyperextension)|ur|ge,bb|KG|I
+Rückenstrecker mit Gewicht|ur|ge,bb|S|I
+Rückenstrecker (Maschine)|ur|ge|M|I
+Good Mornings|bb|ur,ge|LH|C
+Superman|ur|ge|KG|I
+Bird Dog|ur|ba,ge|KG|I
+Shrugs (Langhantel)|tz||LH|I
+Shrugs (Kurzhantel)|tz||KH|I
+Shrugs (Maschine)|tz||M|I
+Shrugs am Kabel|tz||K|I
+Y-Heben auf der Schrägbank|tz|sh,ss|KH|I
+Face Pulls|sh|or,tz|K|I
+Reverse Butterfly (Maschine)|sh|or|M|I
+Vorgebeugtes Seitheben (Kurzhantel)|sh|or|KH|I
+Reverse Fliegende am Kabel|sh|or|K|I
+Band Pull-Aparts|sh|or|B|I
+Farmer's Walk (Bauerngang)|ua|tz,ba|KH|C
+# --- Schultern
+Schulterdrücken stehend (Langhantel)|sv|ss,tr|LH|C
+Schulterdrücken sitzend (Langhantel)|sv|ss,tr|LH|C
+Schulterdrücken sitzend (Kurzhantel)|sv|ss,tr|KH|C
+Schulterdrücken stehend (Kurzhantel)|sv|ss,tr,ba|KH|C
+Arnold Press|sv|ss,tr|KH|C
+Schulterpresse (Maschine)|sv|ss,tr|M|C
+Hammer-Strength-Schulterpresse|sv|ss,tr|M|C
+Schulterdrücken (Multipresse)|sv|ss,tr|MP|C
+Push Press|sv|ss,tr,qu|LH|C
+Z-Press|sv|ss,tr,ba|LH|C
+Landmine-Press (einarmig)|sv|br,tr|LH|C
+Pike-Liegestütze|sv|tr|KG|C
+Handstand-Liegestütze|sv|tr|KG|C
+Seitheben (Kurzhantel)|ss||KH|I
+Seitheben sitzend (Kurzhantel)|ss||KH|I
+Seitheben am Kabel (einarmig)|ss||K|I
+Seitheben (Maschine)|ss||M|I
+Lean-Away-Seitheben|ss||KH|I
+Y-Heben am Kabel|ss|sh,tz|K|I
+Frontheben (Kurzhantel)|sv|ss|KH|I
+Frontheben (Langhantel)|sv||LH|I
+Frontheben am Kabel|sv||K|I
+Frontheben mit Hantelscheibe|sv||S|I
+Bus Driver (Hantelscheibe)|sv|ss|S|I
+Aufrechtes Rudern (Langhantel)|ss|tz,sv|LH|C
+Aufrechtes Rudern (Kurzhantel)|ss|tz|KH|C
+Aufrechtes Rudern am Kabel|ss|tz|K|C
+Cuban Press|sh|ss|KH|I
+Aussenrotation am Kabel|sh||K|I
+Aussenrotation liegend (Kurzhantel)|sh||KH|I
+Innenrotation am Kabel|sv||K|I
+# --- Bizeps
+Langhantelcurls|bi|ua|LH|I
+SZ-Curls|bi|ua|SZ|I
+Kurzhantelcurls|bi|ua|KH|I
+Kurzhantelcurls alternierend|bi|ua|KH|I
+Hammercurls|bi|ua|KH|I
+Hammercurls am Kabel (Seil)|bi|ua|K|I
+Schrägbankcurls (Kurzhantel)|bi||KH|I
+Konzentrationscurls|bi||KH|I
+Scottcurls (SZ-Stange)|bi||SZ|I
+Scottcurls einarmig (Kurzhantel)|bi||KH|I
+Scottcurls (Maschine)|bi||M|I
+Bizepsmaschine|bi||M|I
+Kabelcurls (Stange)|bi|ua|K|I
+Kabelcurls einarmig|bi||K|I
+Bayesian Curls (Kabel)|bi||K|I
+Überkopf-Kabelcurls|bi||K|I
+Spider Curls|bi||KH|I
+Drag Curls|bi||LH|I
+Zottman Curls|bi|ua|KH|I
+Waiter Curls|bi||KH|I
+21er-Curls|bi||LH|I
+Reverse Curls (SZ-Stange)|ua|bi|SZ|I
+# --- Trizeps
+Enges Bankdrücken|tr|br,sv|LH|C
+Enges Bankdrücken (Multipresse)|tr|br,sv|MP|C
+JM Press|tr|br|LH|C
+Dips (Trizepsfokus)|tr|br,sv|KG|C
+Bankdips|tr|br,sv|KG|C
+Diamant-Liegestütze|tr|br,sv|KG|C
+Dip-Maschine sitzend|tr|br|M|C
+Trizepsdrücken am Kabel (Stange)|tr||K|I
+Trizepsdrücken am Kabel (Seil)|tr||K|I
+Trizepsdrücken einarmig (Untergriff)|tr||K|I
+Überkopf-Trizepsstrecken am Kabel (Seil)|tr||K|I
+Cross-Body-Trizepsstrecken am Kabel|tr||K|I
+Überkopf-Trizepsstrecken (Kurzhantel, beidarmig)|tr||KH|I
+Überkopf-Trizepsstrecken einarmig (Kurzhantel)|tr||KH|I
+French Press / Skull Crusher (SZ-Stange)|tr||SZ|I
+Skull Crusher (Kurzhantel)|tr||KH|I
+Tate Press|tr||KH|I
+Kickbacks (Kurzhantel)|tr||KH|I
+Kickbacks am Kabel|tr||K|I
+Trizepsstrecken (Maschine)|tr||M|I
+# --- Unterarme
+Handgelenkcurls (Langhantel)|ua||LH|I
+Handgelenkcurls (Kurzhantel)|ua||KH|I
+Reverse Handgelenkcurls|ua||KH|I
+Handgelenkcurls hinter dem Rücken|ua||LH|I
+Hängen an der Stange (Dead Hang)|ua|lat|KG|I
+Scheiben halten (Plate Pinch)|ua||S|I
+Wrist Roller|ua||S|I
+# --- Oberschenkel vorne
+Kniebeugen (Langhantel, High Bar)|qu|ge,ad,ur|LH|C
+Kniebeugen (Langhantel, Low Bar)|ge|qu,ur,ad|LH|C
+Frontkniebeugen|qu|ge,ba|LH|C
+Pausen-Kniebeugen|qu|ge|LH|C
+Box Squats|qu|ge|LH|C
+Zercher Squats|qu|ge,ba,or|LH|C
+Kniebeugen (Multipresse)|qu|ge|MP|C
+Goblet Squats|qu|ge,ba|KH|C
+Goblet Squats (Fersen erhöht)|qu||KH|C
+Kettlebell-Frontkniebeugen|qu|ge|KB|C
+Hackenschmidt-Kniebeugen (Hack Squat)|qu|ge|M|C
+Pendulum Squat|qu|ge|M|C
+Belt Squat|qu|ge|M|C
+Beinpresse|qu|ge,ad|M|C
+Beinpresse (Füsse eng)|qu||M|C
+Beinpresse (Füsse hoch und breit)|ge|bb,ad|M|C
+Beinpresse einbeinig|qu|ge|M|C
+Beinstrecker (Maschine)|qu||M|I
+Beinstrecker einbeinig|qu||M|I
+Bulgarian Split Squats (Kurzhantel)|qu|ge,ad|KH|C
+Bulgarian Split Squats (Multipresse)|qu|ge|MP|C
+Ausfallschritte gehend (Kurzhantel)|qu|ge,ad|KH|C
+Ausfallschritte (Langhantel)|qu|ge|LH|C
+Ausfallschritte rückwärts|ge|qu|KH|C
+Ausfallschritte (Multipresse)|qu|ge|MP|C
+Seitliche Ausfallschritte|ad|qu,ge|KH|C
+Step-Ups (Kurzhantel)|qu|ge|KH|C
+Sissy Squats|qu||KG|I
+Spanish Squats (Band)|qu||B|I
+Kniebeugen (Körpergewicht)|qu|ge|KG|C
+Pistol Squats|qu|ge|KG|C
+Jump Squats|qu|ge,wa|KG|C
+Wandsitzen (Wall Sit)|qu||KG|I
+# --- Oberschenkel hinten
+Rumänisches Kreuzheben (Langhantel)|bb|ge,ur|LH|C
+Rumänisches Kreuzheben (Kurzhantel)|bb|ge,ur|KH|C
+Rumänisches Kreuzheben (Multipresse)|bb|ge|MP|C
+Einbeiniges Rumänisches Kreuzheben|bb|ge|KH|C
+Kreuzheben mit gestreckten Beinen|bb|ur,ge|LH|C
+Beinbeuger liegend|bb|wa|M|I
+Beinbeuger sitzend|bb||M|I
+Beinbeuger stehend (einbeinig)|bb||M|I
+Beinbeuger am Kabel|bb||K|I
+Beinbeuger mit Kurzhantel (liegend)|bb||KH|I
+Gymnastikball-Beinbeuger|bb|ge|S|I
+Nordic Curls|bb||KG|I
+Glute-Ham-Raise|bb|ge|M|I
+Kettlebell Swings|ge|bb,ur|KB|C
+Cable Pull-Through|ge|bb|K|C
+# --- Gesäss & Hüfte
+Hip Thrust (Langhantel)|ge|bb|LH|C
+Hip Thrust (Maschine)|ge|bb|M|C
+Hip Thrust (Multipresse)|ge|bb|MP|C
+Hip Thrust einbeinig|ge|bb|KG|C
+Glute Bridge (Langhantel)|ge|bb|LH|C
+Glute Bridge (Körpergewicht)|ge|bb|KG|I
+Kickbacks am Kabel (Gesäss)|ge|bb|K|I
+Gesäss-Kickback-Maschine|ge||M|I
+Reverse Hyperextension|ge|bb,ur|M|I
+45°-Rückenstrecker (Gesässfokus)|ge|bb|KG|I
+Frog Pumps|ge||KG|I
+Sumo-Kniebeugen (Kurzhantel)|ad|ge,qu|KH|C
+Abduktoren-Maschine|ab|ge|M|I
+Adduktoren-Maschine|ad||M|I
+Abduktion am Kabel stehend|ab|ge|K|I
+Adduktion am Kabel stehend|ad||K|I
+Monster Walks (Band)|ab|ge|B|I
+Clamshells (Band)|ab|ge|B|I
+Fire Hydrants|ab|ge|KG|I
+Copenhagen Plank|ad|sb|KG|I
+# --- Waden
+Wadenheben stehend (Maschine)|wa||M|I
+Wadenheben sitzend (Maschine)|wa||M|I
+Wadenheben an der Beinpresse|wa||M|I
+Wadenheben (Multipresse)|wa||MP|I
+Wadenheben (Langhantel)|wa||LH|I
+Wadenheben einbeinig (Kurzhantel)|wa||KH|I
+Donkey Calf Raises|wa||M|I
+Wadenheben auf der Treppe (Körpergewicht)|wa||KG|I
+Tibialis-Heben|wa||S|I
+# --- Bauch
+Crunches|ba||KG|I
+Kabelcrunches (kniend)|ba||K|I
+Crunch-Maschine|ba||M|I
+Reverse Crunches|ba||KG|I
+Fahrrad-Crunches|sb|ba|KG|I
+Sit-ups|ba||KG|I
+Sit-ups an der Negativbank (mit Gewicht)|ba||S|I
+Hängendes Beinheben|ba|sb|KG|I
+Hängendes Knieheben|ba||KG|I
+Beinheben liegend|ba||KG|I
+Beinheben im Stütz (Captain's Chair)|ba||KG|I
+Toes to Bar|ba|lat|KG|I
+V-Ups|ba||KG|I
+Dragon Flag|ba||KG|I
+L-Sitz|ba|tr|KG|I
+Unterarmstütz (Plank)|ba|sb|KG|I
+Plank mit Gewicht|ba||S|I
+Seitstütz (Side Plank)|sb|ba|KG|I
+Dead Bug|ba||KG|I
+Hollow Hold|ba||KG|I
+Ab Wheel Rollouts|ba|lat|S|I
+Stir the Pot (Gymnastikball)|ba||S|I
+Russian Twists|sb|ba|S|I
+Pallof Press|sb|ba|K|I
+Holzhacker am Kabel|sb|ba|K|I
+Seitbeugen (Kurzhantel)|sb||KH|I
+Rotationsmaschine|sb||M|I
+Einseitiges Tragen (Suitcase Carry)|sb|ua,tz|KH|C
+Mountain Climbers|ba|sv|KG|C
+# --- Ganzkörper & Athletik
+Power Clean|qu|ge,tz,bb,ur|LH|C
+Hang Clean|tz|ge,qu|LH|C
+Thruster (Langhantel)|qu|sv,tr|LH|C
+Thruster (Kurzhantel)|qu|sv|KH|C
+Kurzhantel-Snatch|sv|ge,qu,tz|KH|C
+Kettlebell Clean & Press|sv|ge,tr|KB|C
+Turkish Get-Up|sv|ba,ge|KB|C
+Burpees|qu|br,sv|KG|C
+Box Jumps|qu|ge,wa|KG|C
+Wall Balls|qu|sv|S|C
+Medizinball-Slams|ba|lat,sv|S|C
+Schlitten schieben (Sled Push)|qu|ge,wa|S|C
+Battle Ropes|sv|ua,ba|S|C
+Bärengang (Bear Crawl)|sv|ba,qu|KG|C

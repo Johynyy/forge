@@ -1,0 +1,79 @@
+import SwiftUI
+
+enum Theme {
+    /// Signalfarbe: elektrisches Limettengrün. Immer mit schwarzer Schrift darauf.
+    static let accent = Color(red: 0.80, green: 1.0, blue: 0.16)
+    static let onAccent = Color.black
+    static let danger = Color(red: 1.0, green: 0.27, blue: 0.23)
+    static let heart = Color(red: 1.0, green: 0.23, blue: 0.36)
+
+    #if os(iOS)
+    static let card = Color(uiColor: .secondarySystemBackground)
+    static let background = Color(uiColor: .systemBackground)
+    #else
+    static let card = Color.white.opacity(0.10)
+    static let background = Color.black
+    #endif
+}
+
+enum AppWeight { case regular, bold, heavy }
+
+extension Font {
+    /// Handy: Arial. Uhr: Systemschrift (auf dem kleinen Display besser lesbar).
+    static func app(_ size: CGFloat, _ weight: AppWeight = .regular, italic: Bool = false, relativeTo style: Font.TextStyle = .body) -> Font {
+        #if os(watchOS)
+        let w: Font.Weight = weight == .regular ? .regular : (weight == .bold ? .bold : .heavy)
+        let f = Font.system(size: size, weight: w)
+        return italic ? f.italic() : f
+        #else
+        let name: String
+        switch (weight, italic) {
+        case (.regular, false): name = "ArialMT"
+        case (.regular, true): name = "Arial-ItalicMT"
+        case (_, false): name = "Arial-BoldMT"
+        case (_, true): name = "Arial-BoldItalicMT"
+        }
+        return Font.custom(name, size: size, relativeTo: style)
+        #endif
+    }
+}
+
+/// Grosser, kursiver Titel in Grossbuchstaben (sportlicher Look).
+struct HeadlineText: View {
+    let text: String
+    var size: CGFloat = 34
+    var body: some View {
+        Text(text.uppercased())
+            .font(.app(size, .heavy, italic: true, relativeTo: .largeTitle))
+            .tracking(-0.5)
+            .lineLimit(2)
+            .minimumScaleFactor(0.6)
+    }
+}
+
+struct AccentButtonStyle: ButtonStyle {
+    var compact = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.app(compact ? 15 : 17, .bold))
+            .foregroundStyle(Theme.onAccent)
+            .frame(maxWidth: compact ? nil : .infinity)
+            .padding(.vertical, compact ? 10 : 16)
+            .padding(.horizontal, compact ? 16 : 20)
+            .background(Theme.accent, in: Capsule())
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+    }
+}
+
+struct OutlineButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.app(15, .bold))
+            .foregroundStyle(.primary)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .overlay(Capsule().stroke(Color.primary.opacity(0.25), lineWidth: 1.5))
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}

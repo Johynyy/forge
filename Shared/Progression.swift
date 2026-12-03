@@ -1,0 +1,85 @@
+import Foundation
+
+struct SetSuggestion: Hashable {
+    var weight: Double
+    var reps: Int
+    var increased: Bool
+}
+
+enum Progression {
+    /// Geschätztes Maximalgewicht für 1 Wiederholung (Epley-Formel).
+    static func e1RM(weight: Double, reps: Int) -> Double {
+        guard reps > 0, weight > 0 else { return 0 }
+        return reps == 1 ? weight : weight * (1 + Double(reps) / 30)
+    }
+
+    /// Doppelte Progression:
+    /// 1. Gleiches Gewicht, bis in allen Arbeitssätzen das obere Ende des Wdh-Bereichs erreicht ist.
+    /// 2. Dann Gewicht um den Gewichtssprung erhöhen und wieder unten im Wdh-Bereich starten.
+    static func suggest(planExercise pe: PlanExercise, exercise: Exercise?, lastSets: [LoggedSet]?) -> SetSuggestion? {
+        guard let last = lastSets else { return nil }
+        let work = last.filter { $0.completed && $0.type == .normal }
+        guard let top = work.map(\.weight).max() else { return nil }
+        let atTop = work.filter { $0.weight == top }
+        let inc = pe.increment ?? exercise?.equipment.defaultIncrement ?? 2.5
+        if atTop.count >= pe.sets && atTop.allSatisfy({ $0.reps >= pe.repMax }) {
+            return SetSuggestion(weight: top + inc, reps: pe.repMin, increased: true)
+        }
+        let minReps = atTop.map(\.reps).min() ?? pe.repMin
+        return SetSuggestion(weight: top, reps: min(pe.repMax, max(pe.repMin, minReps + 1)), increased: false)
+    }
+
+    /// Aufwärmsätze aus dem Arbeitsgewicht ableiten (gerundet auf den Gewichtssprung).
+    static func warmups(count: Int, workWeight: Double, increment: Double) -> [(weight: Double, reps: Int)] {
+        guard count > 0, workWeight > 0 else { return [] }
+        let steps: [(Double, Int)]
+        switch count {
+        case 1: steps = [(0.6, 6)]
+        case 2: steps = [(0.5, 8), (0.75, 4)]
+        default: steps = [(0.4, 10), (0.6, 6), (0.8, 3)] + Array(repeating: (0.9, 1), count: count - 3)
+        }
+        let inc = max(increment, 0.5)
+        return steps.map { (max(0, (workWeight * $0.0 / inc).rounded() * inc), $0.1) }
+    }
+
+    /// Sinnvolle Reihenfolge: Grundübungen vor Isolation, grosse vor kleinen Muskeln, Bauch am Schluss.
+    static func sortSensibly(_ items: [PlanExercise], custom: [Exercise]) -> [PlanExercise] {
+        func key(_ pe: PlanExercise) -> (Int, Int, Int) {
+            guard let ex = ExerciseLibrary.exercise(pe.exerciseId, custom: custom) else { return (9, 9, 9) }
+            let prio = ex.primary.map(\.priority).min() ?? 5
+            let isCore = ex.primary.allSatisfy { $0.region == .bauch } ? 1 : 0
+            return (isCore, ex.mechanic == .compound ? 0 : 1, prio)
+        }
+        return items.enumerated().sorted { a, b in
+            let ka = key(a.element), kb = key(b.element)
+            if ka != kb { return ka < kb }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
+
+    /// Letzte Sätze je Übung aus dem Verlauf (neuester zuerst).
+    static func lastSetsByExercise(_ logs: [WorkoutLog]) -> [String: [LoggedSet]] {
+        var result: [String: [LoggedSet]] = [:]
+        for log in logs.sorted(by: { $0.start > $1.start }) {
+            for ex in log.exercises where result[ex.exerciseId] == nil && !ex.workSets.isEmpty {
+                result[ex.exerciseId] = ex.sets
+            }
+        }
+        return result
+    }
+
+    /// Sätze pro Muskel (Hauptmuskel = 1, Nebenmuskel = 0.5).
+    static func setsPerMuscle(_ logs: [WorkoutLog], custom: [Exercise]) -> [Muscle: Double] {
+        var result: [Muscle: Double] = [:]
+        for log in logs {
+            for le in log.exercises {
+                guard let ex = ExerciseLibrary.exercise(le.exerciseId, custom: custom) else { continue }
+                let n = Double(le.workSets.count)
+                guard n > 0 else { continue }
+                for m in ex.primary { result[m, default: 0] += n }
+                for m in ex.secondary { result[m, default: 0] += n * 0.5 }
+            }
+        }
+        return result
+    }
+}

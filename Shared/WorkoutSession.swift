@@ -1,0 +1,150 @@
+import Foundation
+import Combine
+
+struct DraftSet: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var type: SetType
+    var weight: Double
+    var reps: Int
+    var rir: Int? = nil
+    var done = false
+}
+
+struct DraftExercise: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var exerciseId: String
+    var name: String
+    var restSeconds: Int
+    var repMin: Int
+    var repMax: Int
+    var increment: Double
+    var suggestionNote: String?
+    var sets: [DraftSet]
+}
+
+/// Laufendes Training. Wird auf Handy und Uhr gleich verwendet.
+final class WorkoutSessionModel: ObservableObject {
+    let planId: UUID?
+    let planName: String
+    let start: Date
+
+    @Published var exercises: [DraftExercise]
+    @Published var currentExercise = 0
+    @Published var currentSet = 0
+    @Published var restEnd: Date?
+    @Published var restTotal: Int = 0
+
+    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]]) {
+        planId = plan.id
+        planName = plan.name
+        start = Date()
+        exercises = plan.exercises.map { pe in
+            let ex = ExerciseLibrary.exercise(pe.exerciseId, custom: custom)
+            let inc = pe.increment ?? ex?.equipment.defaultIncrement ?? 2.5
+            let suggestion = Progression.suggest(planExercise: pe, exercise: ex, lastSets: lastSets[pe.exerciseId])
+            let workWeight = suggestion?.weight ?? 0
+            let workReps = suggestion?.reps ?? pe.repMin
+            var sets: [DraftSet] = Progression.warmups(count: pe.warmupSets, workWeight: workWeight, increment: inc)
+                .map { DraftSet(type: .warmup, weight: $0.weight, reps: $0.reps) }
+            if pe.warmupSets > 0 && sets.isEmpty {
+                sets = (0..<pe.warmupSets).map { _ in DraftSet(type: .warmup, weight: 0, reps: 10) }
+            }
+            sets += (0..<max(1, pe.sets)).map { _ in DraftSet(type: .normal, weight: workWeight, reps: workReps) }
+            var note: String?
+            if let s = suggestion {
+                note = s.increased ? "Stärker geworden: +\(Fmt.weight(inc)) kg" : "Ziel: \(s.reps) Wdh."
+            }
+            return DraftExercise(exerciseId: pe.exerciseId, name: ex?.name ?? pe.exerciseId,
+                                 restSeconds: pe.restSeconds, repMin: pe.repMin, repMax: pe.repMax,
+                                 increment: inc, suggestionNote: note, sets: sets)
+        }
+    }
+
+    var totalSets: Int { exercises.reduce(0) { $0 + $1.sets.count } }
+    var doneSets: Int { exercises.reduce(0) { $0 + $1.sets.filter(\.done).count } }
+    var isFinished: Bool { !exercises.isEmpty && exercises.allSatisfy { $0.sets.allSatisfy(\.done) } }
+
+    var current: DraftExercise? { exercises.indices.contains(currentExercise) ? exercises[currentExercise] : nil }
+    var currentDraftSet: DraftSet? {
+        guard let ex = current, ex.sets.indices.contains(currentSet) else { return nil }
+        return ex.sets[currentSet]
+    }
+
+    /// Nächste Übung nach der aktuellen (für die Vorschau).
+    var nextExerciseName: String? {
+        let i = currentExercise + 1
+        return exercises.indices.contains(i) ? exercises[i].name : nil
+    }
+
+    func complete(exercise e: Int, set s: Int) {
+        guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s) else { return }
+        exercises[e].sets[s].done = true
+        let set = exercises[e].sets[s]
+        // Die nächsten noch offenen Sätze übernehmen Gewicht/Wdh, falls sie leer sind.
+        for i in exercises[e].sets.indices where i > s && !exercises[e].sets[i].done && exercises[e].sets[i].type == set.type {
+            if exercises[e].sets[i].weight == 0 { exercises[e].sets[i].weight = set.weight }
+        }
+        let rest = set.type == .warmup ? min(60, exercises[e].restSeconds) : exercises[e].restSeconds
+        moveToNextOpen()
+        if !isFinished { startRest(seconds: rest) }
+    }
+
+    func uncomplete(exercise e: Int, set s: Int) {
+        guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s) else { return }
+        exercises[e].sets[s].done = false
+    }
+
+    func startRest(seconds: Int) {
+        restTotal = seconds
+        restEnd = Date().addingTimeInterval(TimeInterval(seconds))
+    }
+
+    func addRest(_ seconds: Int) {
+        guard let end = restEnd else { return }
+        restEnd = end.addingTimeInterval(TimeInterval(seconds))
+        restTotal += seconds
+    }
+
+    func skipRest() { restEnd = nil }
+
+    func moveToNextOpen() {
+        // Zuerst innerhalb der aktuellen Übung, dann in den folgenden, dann von vorne.
+        let order = Array(currentExercise..<exercises.count) + Array(0..<currentExercise)
+        for e in order {
+            if let s = exercises[e].sets.firstIndex(where: { !$0.done }) {
+                currentExercise = e
+                currentSet = s
+                return
+            }
+        }
+    }
+
+    func jump(toExercise e: Int) {
+        guard exercises.indices.contains(e) else { return }
+        currentExercise = e
+        currentSet = exercises[e].sets.firstIndex(where: { !$0.done }) ?? max(0, exercises[e].sets.count - 1)
+    }
+
+    func addSet(to e: Int, type: SetType = .normal) {
+        guard exercises.indices.contains(e) else { return }
+        let last = exercises[e].sets.last
+        var weight = last?.weight ?? 0
+        if type == .drop { weight = max(0, (weight * 0.75 / exercises[e].increment).rounded() * exercises[e].increment) }
+        exercises[e].sets.append(DraftSet(type: type, weight: weight, reps: last?.reps ?? exercises[e].repMin))
+    }
+
+    func removeSet(exercise e: Int, set s: Int) {
+        guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s), exercises[e].sets.count > 1 else { return }
+        exercises[e].sets.remove(at: s)
+        if currentExercise == e && currentSet >= exercises[e].sets.count { currentSet = exercises[e].sets.count - 1 }
+    }
+
+    func makeLog(end: Date, avgHR: Double?, maxHR: Double?, energy: Double?, source: String) -> WorkoutLog {
+        let logged = exercises.compactMap { ex -> LoggedExercise? in
+            let sets = ex.sets.filter(\.done).map { LoggedSet(type: $0.type, weight: $0.weight, reps: $0.reps, rir: $0.rir) }
+            return sets.isEmpty ? nil : LoggedExercise(exerciseId: ex.exerciseId, sets: sets)
+        }
+        return WorkoutLog(planId: planId, planName: planName, start: start, end: end, exercises: logged,
+                          avgHeartRate: avgHR, maxHeartRate: maxHR, activeEnergy: energy, source: source)
+    }
+}
