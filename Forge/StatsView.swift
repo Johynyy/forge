@@ -31,6 +31,7 @@ struct StatsView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
             }
+            .screenBackground()
         }
     }
 }
@@ -276,6 +277,7 @@ struct ExerciseStatsView: View {
             }
             .padding(20)
         }
+        .screenBackground()
     }
 }
 
@@ -321,6 +323,7 @@ struct WorkoutDetailView: View {
             }
             .padding(20)
         }
+        .screenBackground()
     }
 }
 

@@ -6,6 +6,8 @@ struct ProfileView: View {
     @EnvironmentObject var health: HealthManager
     @State private var adding = false
     @State private var showAllEntries = false
+    @State private var keyInput = ""
+    @State private var geminiStatus = GeminiClient.shared.hasKey ? "eingetragen" : "fehlt"
 
     private var entries: [BodyEntry] { store.body.sorted { $0.date > $1.date } }
     private var weightPoints: [BodyEntry] { store.body.filter { $0.weight != nil }.sorted { $0.date < $1.date } }
@@ -117,8 +119,68 @@ struct ProfileView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        Text("Grösse und Geburtsjahr braucht die Ernährung (Version 2), um deinen Kalorienbedarf als Hardgainer zu berechnen.")
+                        Text("Grösse und Geburtsjahr nutzt die Ernährung, falls Apple Health noch nicht genug Daten hat.")
                             .font(.app(12)).foregroundStyle(.secondary)
+                    }
+
+                    // Ernährung & KI
+                    Card {
+                        SectionTitle(text: "Ernährung & KI")
+                        HStack {
+                            Image(systemName: "sparkles").foregroundStyle(Theme.accent)
+                            Text("Gemini-Schlüssel").font(.app(16))
+                            Spacer()
+                            Text(geminiStatus).font(.app(13, .bold))
+                                .foregroundStyle(GeminiClient.shared.hasKey ? Theme.accent : .secondary)
+                        }
+                        SecureField(GeminiClient.shared.hasKey ? "Neuen Schlüssel einfügen (ersetzt den alten)" : "API-Schlüssel einfügen", text: $keyInput)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .padding(12).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                        HStack {
+                            Button("Speichern & testen") { saveAndTestKey() }
+                                .buttonStyle(AccentButtonStyle(compact: true))
+                                .disabled(keyInput.trimmingCharacters(in: .whitespaces).count < 20 && !GeminiClient.shared.hasKey)
+                            Spacer()
+                            Link("Schlüssel holen", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                                .font(.app(14, .bold))
+                        }
+                        Text("Gratis bei Google AI Studio. Der Schlüssel bleibt im sicheren Speicher dieses iPhones. Hinweis: Im Gratis-Tarif darf Google Eingaben zur Verbesserung nutzen. Darum nur Essensfotos, keine persönlichen Fotos.")
+                            .font(.app(12)).foregroundStyle(.secondary)
+                        Divider()
+                        Picker("Formel (falls Apple Health fehlt)", selection: $store.settings.sex) {
+                            Text("Mann").tag("m")
+                            Text("Frau").tag("w")
+                        }
+                        .font(.app(15))
+                        Stepper("Wasserziel: \(String(format: "%.1f", Double(store.settings.waterGoal) / 1000)) L",
+                                value: $store.settings.waterGoal, in: 1000...5000, step: 250)
+                            .font(.app(15))
+                    }
+
+                    // Erinnerungen
+                    Card {
+                        SectionTitle(text: "Erinnerungen")
+                        Toggle("Abends ans Essen erinnern (20:00)", isOn: $store.settings.mealReminder).font(.app(15)).tint(Theme.accent)
+                        Toggle("Trainingstage", isOn: $store.settings.trainingReminder).font(.app(15)).tint(Theme.accent)
+                        if store.settings.trainingReminder {
+                            HStack(spacing: 6) {
+                                ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { d in
+                                    let on = store.settings.trainingDays.contains(d)
+                                    Button {
+                                        if on { store.settings.trainingDays.removeAll { $0 == d } } else { store.settings.trainingDays.append(d) }
+                                    } label: {
+                                        Text(["", "So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d])
+                                            .font(.app(13, .bold))
+                                            .foregroundStyle(on ? Theme.onAccent : .primary)
+                                            .frame(maxWidth: .infinity).frame(height: 36)
+                                            .background(on ? Theme.accent : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            Stepper("Uhrzeit: \(store.settings.trainingHour):00", value: $store.settings.trainingHour, in: 5...22)
+                                .font(.app(15))
+                        }
                     }
 
                     // App
@@ -149,7 +211,27 @@ struct ProfileView: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
+            .screenBackground()
+            .onChange(of: store.settings) { _, s in Reminders.apply(s) }
             .sheet(isPresented: $adding) { BodyEntryView { store.body.append($0) } }
+        }
+    }
+
+    private func saveAndTestKey() {
+        let input = keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !input.isEmpty { GeminiClient.shared.apiKey = input; keyInput = "" }
+        geminiStatus = "teste …"
+        Task {
+            do {
+                let model = try await GeminiClient.shared.test()
+                await MainActor.run { geminiStatus = "✓ \(model)" }
+            } catch {
+                await MainActor.run { geminiStatus = (error as? GeminiError).map { e -> String in
+                    if case .invalidKey = e { return "ungültig" }
+                    if case .network = e { return "keine Verbindung" }
+                    return "Fehler"
+                } ?? "Fehler" }
+            }
         }
     }
 

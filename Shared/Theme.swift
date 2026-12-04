@@ -8,12 +8,27 @@ enum Theme {
     static let heart = Color(red: 1.0, green: 0.23, blue: 0.36)
 
     #if os(iOS)
-    static let card = Color(uiColor: .secondarySystemBackground)
-    static let background = Color(uiColor: .systemBackground)
+    /// Dunkel: tiefes Schwarz mit leicht abgesetzten Karten. Hell: weisse Karten auf hellgrauem Grund.
+    static let card = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.085, green: 0.085, blue: 0.095, alpha: 1)
+        : UIColor.white })
+    static let background = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor.black
+        : UIColor(red: 0.95, green: 0.95, blue: 0.96, alpha: 1) })
+    /// Feine Kante um Karten.
+    static let hairline = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(white: 1, alpha: 0.07)
+        : UIColor(white: 0, alpha: 0.05) })
     #else
     static let card = Color.white.opacity(0.10)
     static let background = Color.black
+    static let hairline = Color.white.opacity(0.08)
     #endif
+
+    // Farben für Nährwerte
+    static let protein = Color(red: 1.0, green: 0.55, blue: 0.17)   // Orange
+    static let carbs = Color(red: 0.16, green: 0.85, blue: 0.80)    // Türkis
+    static let fat = Color(red: 0.66, green: 0.45, blue: 1.0)       // Violett
 }
 
 enum AppWeight { case regular, bold, heavy }
@@ -82,13 +97,13 @@ struct OutlineButtonStyle: ButtonStyle {
 enum PlanPalette {
     static let colors: [Color] = [
         Theme.accent,                                   // Limette
-        Color(red: 0.24, green: 0.55, blue: 1.0),       // Elektrisch-Blau
+        Color(red: 0.66, green: 0.45, blue: 1.0),       // Violett
         Color(red: 1.0, green: 0.55, blue: 0.17),       // Orange
-        Color(red: 0.70, green: 0.42, blue: 1.0),       // Violett
-        Color(red: 0.16, green: 0.85, blue: 0.80)       // Türkis
+        Color(red: 0.16, green: 0.85, blue: 0.80),      // Türkis
+        Color(red: 1.0, green: 0.36, blue: 0.55)        // Pink
     ]
     /// Schriftfarbe auf der Planfarbe (Schwarz auf hellen, Weiss auf dunklen Farben).
-    static let onColors: [Color] = [.black, .white, .black, .white, .black]
+    static let onColors: [Color] = [.black, .white, .black, .black, .white]
 
     static func color(_ index: Int) -> Color { colors[((index % colors.count) + colors.count) % colors.count] }
     static func onColor(_ index: Int) -> Color { onColors[((index % onColors.count) + onColors.count) % onColors.count] }

@@ -36,6 +36,7 @@ struct PhoneWorkoutView: View {
                 .padding(16)
                 .padding(.bottom, 90)
             }
+            .screenBackground()
             .overlay(alignment: .bottom) { restBar }
             .navigationTitle(model.planName)
             .navigationBarTitleDisplayMode(.inline)

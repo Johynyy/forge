@@ -98,7 +98,7 @@ jobs:
           for mode in dark light; do
             xcrun simctl ui "$UDID" appearance $mode
             sleep 3
-            for t in 0 1 2 3; do
+            for t in 0 1 2 3 4; do
               for attempt in 1 2 3; do
                 xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
                 sleep 3

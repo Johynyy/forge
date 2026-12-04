@@ -71,6 +71,7 @@ struct PlansView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
             }
+            .screenBackground()
             .sheet(item: $editing) { plan in
                 PlanEditorView(plan: plan) { saved in
                     if let i = store.plans.firstIndex(where: { $0.id == saved.id }) { store.plans[i] = saved }
@@ -190,6 +191,7 @@ struct PlanDetailView: View {
                     }
                     .padding(20)
                 }
+                .screenBackground()
                 .toolbar {
                     Button("Bearbeiten") { editing = plan }
                 }

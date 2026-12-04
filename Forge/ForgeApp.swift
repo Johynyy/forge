@@ -23,6 +23,7 @@ struct ForgeApp: App {
                 .onAppear {
                     if DemoData.isEnabled { health.useDemoValues() } else { health.requestAccess() }
                     AppExpiry.scheduleReminder()
+                    Reminders.apply(store.settings)
                     sync.push()
                 }
         }
@@ -39,10 +40,12 @@ struct RootView: View {
                 .tabItem { Label("Heute", systemImage: "flame.fill") }.tag(0)
             PlansView()
                 .tabItem { Label("Training", systemImage: "dumbbell.fill") }.tag(1)
+            NutritionView()
+                .tabItem { Label("Ernährung", systemImage: "fork.knife") }.tag(2)
             StatsView()
-                .tabItem { Label("Fortschritt", systemImage: "chart.line.uptrend.xyaxis") }.tag(2)
+                .tabItem { Label("Fortschritt", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
             ProfileView()
-                .tabItem { Label("Profil", systemImage: "person.fill") }.tag(3)
+                .tabItem { Label("Profil", systemImage: "person.fill") }.tag(4)
         }
     }
 }

@@ -7,7 +7,8 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
     }
 }
 
@@ -114,7 +115,75 @@ struct ExerciseInfoView: View {
 
 extension View {
     func screenBackground() -> some View {
-        self.scrollContentBackground(.hidden).background(Theme.background)
+        self.scrollContentBackground(.hidden).background(Theme.background.ignoresSafeArea())
+    }
+
+    /// Einheitliche Karten-Optik für eigene Flächen (gleiche Ecken + feine Kante wie Card).
+    func cardStyle(radius: CGFloat = 22) -> some View {
+        self.background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+    }
+}
+
+/// Farbige Leuchtfläche für Hero-Karten (modern statt einfarbig).
+struct GlowBackground: View {
+    let color: Color
+    var radius: CGFloat = 26
+    var body: some View {
+        ZStack {
+            Theme.card
+            RadialGradient(colors: [color.opacity(0.55), color.opacity(0.0)], center: .topTrailing, startRadius: 10, endRadius: 360)
+            LinearGradient(colors: [color.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(color.opacity(0.35), lineWidth: 1))
+    }
+}
+
+/// Fortschrittsbalken für Nährwerte.
+struct MacroBar: View {
+    let label: String
+    let value: Double
+    let goal: Double
+    let color: Color
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label).font(.app(13, .bold))
+                Spacer()
+                Text("\(Int(value.rounded())) / \(Int(goal.rounded())) g").font(.app(12)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(color.opacity(0.15))
+                    Capsule().fill(color).frame(width: geo.size.width * min(1, goal > 0 ? value / goal : 0))
+                }
+            }
+            .frame(height: 8)
+        }
+    }
+}
+
+/// Ring: gegessen im Verhältnis zum Ziel.
+struct GoalRing: View {
+    let value: Double
+    let goal: Double
+    var color: Color = Theme.accent
+    var lineWidth: CGFloat = 14
+    var body: some View {
+        let p = goal > 0 ? value / goal : 0
+        ZStack {
+            Circle().stroke(color.opacity(0.14), lineWidth: lineWidth)
+            Circle().trim(from: 0, to: min(1, p))
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if p > 1 {
+                Circle().trim(from: 0, to: min(1, p - 1))
+                    .stroke(color.opacity(0.55), style: StrokeStyle(lineWidth: lineWidth * 0.55, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+        .animation(.easeOut(duration: 0.6), value: value)
     }
 }
 

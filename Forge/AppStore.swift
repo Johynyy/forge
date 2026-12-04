@@ -6,6 +6,33 @@ struct AppSettings: Codable, Hashable {
     var heightCm: Double? = nil
     var birthYear: Int? = nil
     var trainingReminder = false
+    /// "m" oder "w" (nur für die Formel, falls Apple Health keine Werte liefert).
+    var sex: String = "m"
+    /// Kalorienüberschuss für den Muskelaufbau.
+    var surplus: Int = 400
+    var mealReminder = false
+    /// Wochentage fürs Training (1 = Sonntag, 2 = Montag … 7 = Samstag).
+    var trainingDays: [Int] = [2, 4, 6]
+    var trainingHour: Int = 17
+    var waterGoal: Int = 2500
+
+    init() {}
+
+    // Fehlende Felder (ältere Datei) bekommen den Standardwert, statt das Laden scheitern zu lassen.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        defaultRest = try c.decodeIfPresent(Int.self, forKey: .defaultRest) ?? d.defaultRest
+        heightCm = try c.decodeIfPresent(Double.self, forKey: .heightCm)
+        birthYear = try c.decodeIfPresent(Int.self, forKey: .birthYear)
+        trainingReminder = try c.decodeIfPresent(Bool.self, forKey: .trainingReminder) ?? d.trainingReminder
+        sex = try c.decodeIfPresent(String.self, forKey: .sex) ?? d.sex
+        surplus = try c.decodeIfPresent(Int.self, forKey: .surplus) ?? d.surplus
+        mealReminder = try c.decodeIfPresent(Bool.self, forKey: .mealReminder) ?? d.mealReminder
+        trainingDays = try c.decodeIfPresent([Int].self, forKey: .trainingDays) ?? d.trainingDays
+        trainingHour = try c.decodeIfPresent(Int.self, forKey: .trainingHour) ?? d.trainingHour
+        waterGoal = try c.decodeIfPresent(Int.self, forKey: .waterGoal) ?? d.waterGoal
+    }
 }
 
 private struct AppData: Codable {
@@ -15,6 +42,26 @@ private struct AppData: Codable {
     var body: [BodyEntry] = []
     var settings = AppSettings()
     var seeded = false
+    var foods: [FoodEntry] = []
+    var water: [String: Int] = [:]
+
+    init(plans: [WorkoutPlan], logs: [WorkoutLog], customExercises: [Exercise], body: [BodyEntry],
+         settings: AppSettings, seeded: Bool, foods: [FoodEntry], water: [String: Int]) {
+        self.plans = plans; self.logs = logs; self.customExercises = customExercises; self.body = body
+        self.settings = settings; self.seeded = seeded; self.foods = foods; self.water = water
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        plans = try c.decodeIfPresent([WorkoutPlan].self, forKey: .plans) ?? []
+        logs = try c.decodeIfPresent([WorkoutLog].self, forKey: .logs) ?? []
+        customExercises = try c.decodeIfPresent([Exercise].self, forKey: .customExercises) ?? []
+        body = try c.decodeIfPresent([BodyEntry].self, forKey: .body) ?? []
+        settings = try c.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
+        seeded = try c.decodeIfPresent(Bool.self, forKey: .seeded) ?? false
+        foods = try c.decodeIfPresent([FoodEntry].self, forKey: .foods) ?? []
+        water = try c.decodeIfPresent([String: Int].self, forKey: .water) ?? [:]
+    }
 }
 
 /// Alle Daten der App. Gespeichert als JSON-Datei auf dem iPhone.
@@ -24,6 +71,8 @@ final class AppStore: ObservableObject {
     @Published var customExercises: [Exercise] = [] { didSet { changed() } }
     @Published var body: [BodyEntry] = [] { didSet { changed() } }
     @Published var settings = AppSettings() { didSet { changed() } }
+    @Published var foods: [FoodEntry] = [] { didSet { changed() } }
+    @Published var water: [String: Int] = [:] { didSet { changed() } }
 
     var onChange: (() -> Void)?
     private var loading = true
@@ -35,14 +84,22 @@ final class AppStore: ObservableObject {
     }()
 
     init() {
-        if let data = try? Data(contentsOf: url),
-           let decoded = try? JSONDecoder.forge.decode(AppData.self, from: data) {
-            plans = decoded.plans
-            logs = decoded.logs
-            customExercises = decoded.customExercises
-            body = decoded.body
-            settings = decoded.settings
-            seeded = decoded.seeded
+        if let data = try? Data(contentsOf: url) {
+            if let decoded = try? JSONDecoder.forge.decode(AppData.self, from: data) {
+                plans = decoded.plans
+                logs = decoded.logs
+                customExercises = decoded.customExercises
+                body = decoded.body
+                settings = decoded.settings
+                seeded = decoded.seeded
+                foods = decoded.foods
+                water = decoded.water
+            } else {
+                // Datei nicht lesbar: Sicherheitskopie anlegen, bevor irgendetwas überschrieben wird.
+                let backup = url.deletingLastPathComponent()
+                    .appendingPathComponent("forge-data-backup-\(Int(Date().timeIntervalSince1970)).json")
+                try? data.write(to: backup)
+            }
         }
         if !seeded {
             plans = SamplePlans.all
@@ -52,6 +109,10 @@ final class AppStore: ObservableObject {
             plans = SamplePlans.all
             logs = DemoData.logs(for: plans, custom: customExercises)
             body = DemoData.body
+            foods = DemoData.foods
+            water = [dayKey(Date()): 1250]
+            settings.heightCm = 180
+            settings.birthYear = 2005
         }
         loading = false
         if !DemoData.isEnabled { save() }
@@ -64,7 +125,8 @@ final class AppStore: ObservableObject {
     }
 
     private func save() {
-        let data = AppData(plans: plans, logs: logs, customExercises: customExercises, body: body, settings: settings, seeded: seeded)
+        let data = AppData(plans: plans, logs: logs, customExercises: customExercises, body: body,
+                           settings: settings, seeded: seeded, foods: foods, water: water)
         if let encoded = try? JSONEncoder.forge.encode(data) {
             try? encoded.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }

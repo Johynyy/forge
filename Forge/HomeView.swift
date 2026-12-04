@@ -49,27 +49,12 @@ struct HomeView: View {
                         .padding(.top, 4)
                     }
 
-                    // Tagesverbrauch
-                    Card {
-                        SectionTitle(text: "Verbrauch heute")
-                        HStack(spacing: 20) {
-                            CalorieRing(active: health.activeToday, resting: health.restingToday)
-                                .frame(width: 104, height: 104)
-                            VStack(alignment: .leading, spacing: 10) {
-                                BigNumber(value: Fmt.number(health.totalToday), unit: "kcal", size: 36)
-                                HStack(spacing: 16) {
-                                    legend(Theme.accent, "Aktiv", health.activeToday)
-                                    legend(Color.primary.opacity(0.35), "Grundumsatz", health.restingToday)
-                                }
-                            }
-                        }
-                        if !health.available {
-                            Text("Apple Health ist auf diesem Gerät nicht verfügbar.").font(.app(13)).foregroundStyle(.secondary)
-                        }
-                    }
+                    // Energie heute: gegessen vs. verbraucht
+                    Button { selectTab(2) } label: { energyCard }
+                        .buttonStyle(.plain)
 
                     // Muskeln diese Woche
-                    Button { selectTab(2) } label: {
+                    Button { selectTab(3) } label: {
                         Card {
                             HStack {
                                 SectionTitle(text: "Muskeln diese Woche")
@@ -116,7 +101,7 @@ struct HomeView: View {
                     }
 
                     if let w = store.latestWeight {
-                        Button { selectTab(3) } label: {
+                        Button { selectTab(4) } label: {
                             Card {
                                 SectionTitle(text: "Körpergewicht")
                                 BigNumber(value: Fmt.weight(w), unit: "kg", label: "Zuletzt eingetragen", size: 30)
@@ -129,6 +114,7 @@ struct HomeView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
+            .screenBackground()
             .refreshable { health.refresh() }
             .onAppear { health.refresh() }
             .fullScreenCover(item: $activePlan) { plan in
@@ -141,44 +127,95 @@ struct HomeView: View {
 
     private func nextWorkoutCard(_ plan: WorkoutPlan) -> some View {
         let i = store.planIndex(plan.id)
-        let fg = PlanPalette.onColor(i)
+        let color = PlanPalette.color(i)
         let sets = plan.exercises.reduce(0) { $0 + $1.sets }
         let muscles = Set(plan.exercises.compactMap { store.exercise($0.exerciseId)?.primary.first?.region })
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("NÄCHSTES TRAINING").font(.app(12, .bold)).tracking(1.4)
+                Text("NÄCHSTES TRAINING").font(.app(12, .bold)).tracking(1.4).foregroundStyle(.secondary)
                 Spacer()
-                Image(systemName: "figure.strengthtraining.traditional").font(.system(size: 22, weight: .bold))
+                Image(systemName: "figure.strengthtraining.traditional")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(PlanPalette.onColor(i))
+                    .frame(width: 40, height: 40)
+                    .background(color, in: Circle())
             }
             Text(plan.name.uppercased())
-                .font(.app(34, .heavy, italic: true))
+                .font(.app(36, .heavy, italic: true))
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Text("\(plan.exercises.count) Übungen · \(sets) Sätze · ca. \(estimatedMinutes(plan)) Min.")
-                .font(.app(14, .bold)).opacity(0.75)
+            HStack(spacing: 8) {
+                infoPill("\(plan.exercises.count) Übungen")
+                infoPill("\(sets) Sätze")
+                infoPill("~\(estimatedMinutes(plan)) Min.")
+            }
             Text(MuscleRegion.allCases.filter { muscles.contains($0) }.map(\.name).joined(separator: " · "))
-                .font(.app(13)).opacity(0.75)
+                .font(.app(13)).foregroundStyle(.secondary)
             Button { activePlan = plan } label: {
                 HStack {
                     Image(systemName: "play.fill")
-                    Text("Auf dem Handy starten")
+                    Text("Training starten")
                 }
-                .font(.app(16, .bold))
-                .foregroundStyle(PlanPalette.color(i))
+                .font(.app(17, .bold))
+                .foregroundStyle(PlanPalette.onColor(i))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(fg, in: Capsule())
+                .padding(.vertical, 15)
+                .background(color, in: Capsule())
             }
             .buttonStyle(.plain)
             HStack(spacing: 6) {
                 Image(systemName: "applewatch")
-                Text("Oder auf der Uhr: FORGE → \(plan.name)")
+                Text("Ohne Handy: auf der Uhr FORGE → \(plan.name)")
             }
-            .font(.app(12, .bold)).opacity(0.75)
+            .font(.app(12, .bold)).foregroundStyle(.secondary)
         }
-        .foregroundStyle(fg)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PlanPalette.color(i), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(GlowBackground(color: color))
+    }
+
+    private func infoPill(_ text: String) -> some View {
+        Text(text).font(.app(13, .bold))
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Color.primary.opacity(0.08), in: Capsule())
+    }
+
+    private var energyCard: some View {
+        let goals = store.nutritionGoals(healthAverage: health.dailyAverage7)
+        let eaten = store.eaten(on: Date())
+        let balance = eaten.kcal - health.totalToday
+        return Card {
+            HStack {
+                SectionTitle(text: "Energie heute")
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary).padding(.top, 8)
+            }
+            HStack(spacing: 18) {
+                ZStack {
+                    GoalRing(value: eaten.kcal, goal: goals.kcal, color: Theme.accent, lineWidth: 12)
+                        .frame(width: 104, height: 104)
+                    CalorieRing(active: health.activeToday, resting: health.restingToday, lineWidth: 8)
+                        .frame(width: 64, height: 64)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    energyRow(Theme.accent, "Gegessen", "\(Fmt.number(eaten.kcal)) / \(Fmt.number(goals.kcal))")
+                    energyRow(Color.primary.opacity(0.5), "Verbraucht", Fmt.number(health.totalToday))
+                    energyRow(balance >= 0 ? Theme.accent : Theme.danger, "Bilanz", "\(balance >= 0 ? "+" : "−")\(Fmt.number(abs(balance)))")
+                }
+            }
+            if !health.available {
+                Text("Apple Health ist auf diesem Gerät nicht verfügbar.").font(.app(13)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func energyRow(_ color: Color, _ label: String, _ value: String) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label).font(.app(12)).foregroundStyle(.secondary)
+                Text("\(value) kcal").font(.app(16, .bold)).monospacedDigit()
+            }
+        }
     }
 
     private func estimatedMinutes(_ plan: WorkoutPlan) -> Int {
@@ -223,7 +260,7 @@ struct HomeView: View {
         }
         .padding(16)
         .frame(width: 170, height: 156, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .cardStyle()
         .overlay(alignment: .top) {
             Rectangle().fill(PlanPalette.color(index)).frame(height: 4)
                 .clipShape(RoundedRectangle(cornerRadius: 2))
