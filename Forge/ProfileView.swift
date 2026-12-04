@@ -7,7 +7,7 @@ struct ProfileView: View {
     @State private var adding = false
     @State private var showAllEntries = false
     @State private var keyInput = ""
-    @State private var geminiStatus = GeminiClient.shared.hasKey ? "eingetragen" : "fehlt"
+    @State private var geminiStatus = ""
 
     private var entries: [BodyEntry] { store.body.sorted { $0.date > $1.date } }
     private var weightPoints: [BodyEntry] { store.body.filter { $0.weight != nil }.sorted { $0.date < $1.date } }
@@ -123,28 +123,70 @@ struct ProfileView: View {
                             .font(.app(12)).foregroundStyle(.secondary)
                     }
 
+                    // Körper-Check
+                    NavigationLink { BodyScanListView() } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "figure.arms.open")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 46, height: 46)
+                                .background(Theme.fat, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Körper-Check").font(.app(17, .bold))
+                                Text(store.bodyScans.isEmpty ? "Alle 2 Monate: Fotos, Vergleich, KI-Analyse"
+                                     : "\(store.bodyScans.count) Check\(store.bodyScans.count == 1 ? "" : "s") · Vorher/Nachher")
+                                    .font(.app(13)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }
+                        .padding(16)
+                        .cardStyle()
+                    }
+                    .buttonStyle(.plain)
+
                     // Ernährung & KI
                     Card {
                         SectionTitle(text: "Ernährung & KI")
+                        Picker("KI", selection: $store.settings.aiProvider) {
+                            Text("Gemini (gratis)").tag("gemini")
+                            Text("Claude (eigener Schlüssel)").tag("claude")
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: store.settings.aiProvider) { _, _ in keyInput = ""; refreshStatus() }
+
+                        if store.settings.aiProvider == "claude" {
+                            Picker("Modell", selection: $store.settings.claudeModel) {
+                                ForEach(ClaudeClient.models, id: \.id) { Text($0.name).tag($0.id) }
+                            }
+                            .font(.app(14))
+                        }
+
                         HStack {
                             Image(systemName: "sparkles").foregroundStyle(Theme.accent)
-                            Text("Gemini-Schlüssel").font(.app(16))
+                            Text("\(AIService.name(store.settings))-Schlüssel").font(.app(16))
                             Spacer()
                             Text(geminiStatus).font(.app(13, .bold))
-                                .foregroundStyle(GeminiClient.shared.hasKey ? Theme.accent : .secondary)
+                                .foregroundStyle(AIService.hasKey(store.settings) ? Theme.accent : .secondary)
                         }
-                        SecureField(GeminiClient.shared.hasKey ? "Neuen Schlüssel einfügen (ersetzt den alten)" : "API-Schlüssel einfügen", text: $keyInput)
+                        SecureField(AIService.hasKey(store.settings) ? "Neuen Schlüssel einfügen (ersetzt den alten)" : "API-Schlüssel einfügen", text: $keyInput)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .padding(12).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                         HStack {
                             Button("Speichern & testen") { saveAndTestKey() }
                                 .buttonStyle(AccentButtonStyle(compact: true))
-                                .disabled(keyInput.trimmingCharacters(in: .whitespaces).count < 20 && !GeminiClient.shared.hasKey)
+                                .disabled(keyInput.trimmingCharacters(in: .whitespaces).count < 20 && !AIService.hasKey(store.settings))
                             Spacer()
-                            Link("Schlüssel holen", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                            Link("Schlüssel holen", destination: URL(string: store.settings.aiProvider == "claude"
+                                                                    ? "https://console.anthropic.com/settings/keys"
+                                                                    : "https://aistudio.google.com/apikey")!)
                                 .font(.app(14, .bold))
                         }
-                        Text("Gratis bei Google AI Studio. Der Schlüssel bleibt im sicheren Speicher dieses iPhones. Hinweis: Im Gratis-Tarif darf Google Eingaben zur Verbesserung nutzen. Darum nur Essensfotos, keine persönlichen Fotos.")
+                        Text(store.settings.aiProvider == "claude"
+                             ? "Claude-API über console.anthropic.com: separat bezahlt (nicht im Claude-Abo enthalten), Guthaben vorher aufladen. Eingaben über die API werden laut Anthropic nicht zum Training verwendet."
+                             : "Gratis bei Google AI Studio. Im Gratis-Tarif darf Google Eingaben zur Verbesserung nutzen. Darum nur Essensfotos, keine persönlichen Fotos.")
+                            .font(.app(12)).foregroundStyle(.secondary)
+                        Text("Der Schlüssel bleibt im sicheren Speicher (Schlüsselbund) dieses iPhones.")
                             .font(.app(12)).foregroundStyle(.secondary)
                         Divider()
                         Picker("Formel (falls Apple Health fehlt)", selection: $store.settings.sex) {
@@ -199,6 +241,17 @@ struct ProfileView: View {
                         } else {
                             Text("Ablaufdatum nicht lesbar (z. B. im Simulator).").font(.app(13)).foregroundStyle(.secondary)
                         }
+                        if let team = AppExpiry.teamID {
+                            HStack {
+                                Text("Team-ID").font(.app(14))
+                                Spacer()
+                                Text(team).font(.system(size: 14, weight: .bold, design: .monospaced))
+                                Button { UIPasteboard.general.string = team } label: { Image(systemName: "doc.on.doc") }
+                                    .buttonStyle(.plain)
+                            }
+                            Text("Für Updates ohne Konflikte: Diese ID an Claude schicken (sie ist nicht geheim).")
+                                .font(.app(11)).foregroundStyle(.secondary)
+                        }
                         Divider()
                         HStack {
                             infoStat("\(store.logs.count)", "Trainings")
@@ -213,18 +266,29 @@ struct ProfileView: View {
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .onChange(of: store.settings) { _, s in Reminders.apply(s) }
+            .onAppear { refreshStatus() }
             .sheet(isPresented: $adding) { BodyEntryView { store.body.append($0) } }
         }
     }
 
+    private func refreshStatus() {
+        geminiStatus = AIService.hasKey(store.settings) ? "eingetragen" : "fehlt"
+    }
+
     private func saveAndTestKey() {
         let input = keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !input.isEmpty { GeminiClient.shared.apiKey = input; keyInput = "" }
+        let claude = store.settings.aiProvider == "claude"
+        let model = store.settings.claudeModel
+        if !input.isEmpty {
+            if claude { ClaudeClient.shared.apiKey = input } else { GeminiClient.shared.apiKey = input }
+            keyInput = ""
+        }
         geminiStatus = "teste …"
         Task {
             do {
-                let model = try await GeminiClient.shared.test()
-                await MainActor.run { geminiStatus = "✓ \(model)" }
+                let tested: String
+                if claude { tested = try await ClaudeClient.shared.test(model: model) } else { tested = try await GeminiClient.shared.test() }
+                await MainActor.run { geminiStatus = "✓ \(tested)" }
             } catch {
                 await MainActor.run { geminiStatus = (error as? GeminiError).map { e -> String in
                     if case .invalidKey = e { return "ungültig" }

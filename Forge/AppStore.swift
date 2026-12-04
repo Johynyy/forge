@@ -15,6 +15,9 @@ struct AppSettings: Codable, Hashable {
     var trainingDays: [Int] = [2, 4, 6]
     var trainingHour: Int = 17
     var waterGoal: Int = 2500
+    /// "gemini" (gratis) oder "claude" (eigener Schlüssel, kostenpflichtig).
+    var aiProvider: String = "gemini"
+    var claudeModel: String = "claude-opus-5-5"
 
     init() {}
 
@@ -32,6 +35,8 @@ struct AppSettings: Codable, Hashable {
         trainingDays = try c.decodeIfPresent([Int].self, forKey: .trainingDays) ?? d.trainingDays
         trainingHour = try c.decodeIfPresent(Int.self, forKey: .trainingHour) ?? d.trainingHour
         waterGoal = try c.decodeIfPresent(Int.self, forKey: .waterGoal) ?? d.waterGoal
+        aiProvider = try c.decodeIfPresent(String.self, forKey: .aiProvider) ?? d.aiProvider
+        claudeModel = try c.decodeIfPresent(String.self, forKey: .claudeModel) ?? d.claudeModel
     }
 }
 
@@ -44,11 +49,12 @@ private struct AppData: Codable {
     var seeded = false
     var foods: [FoodEntry] = []
     var water: [String: Int] = [:]
+    var bodyScans: [BodyScan] = []
 
     init(plans: [WorkoutPlan], logs: [WorkoutLog], customExercises: [Exercise], body: [BodyEntry],
-         settings: AppSettings, seeded: Bool, foods: [FoodEntry], water: [String: Int]) {
+         settings: AppSettings, seeded: Bool, foods: [FoodEntry], water: [String: Int], bodyScans: [BodyScan]) {
         self.plans = plans; self.logs = logs; self.customExercises = customExercises; self.body = body
-        self.settings = settings; self.seeded = seeded; self.foods = foods; self.water = water
+        self.settings = settings; self.seeded = seeded; self.foods = foods; self.water = water; self.bodyScans = bodyScans
     }
 
     init(from decoder: Decoder) throws {
@@ -61,6 +67,7 @@ private struct AppData: Codable {
         seeded = try c.decodeIfPresent(Bool.self, forKey: .seeded) ?? false
         foods = try c.decodeIfPresent([FoodEntry].self, forKey: .foods) ?? []
         water = try c.decodeIfPresent([String: Int].self, forKey: .water) ?? [:]
+        bodyScans = try c.decodeIfPresent([BodyScan].self, forKey: .bodyScans) ?? []
     }
 }
 
@@ -73,6 +80,7 @@ final class AppStore: ObservableObject {
     @Published var settings = AppSettings() { didSet { changed() } }
     @Published var foods: [FoodEntry] = [] { didSet { changed() } }
     @Published var water: [String: Int] = [:] { didSet { changed() } }
+    @Published var bodyScans: [BodyScan] = [] { didSet { changed() } }
 
     var onChange: (() -> Void)?
     private var loading = true
@@ -94,6 +102,7 @@ final class AppStore: ObservableObject {
                 seeded = decoded.seeded
                 foods = decoded.foods
                 water = decoded.water
+                bodyScans = decoded.bodyScans
             } else {
                 // Datei nicht lesbar: Sicherheitskopie anlegen, bevor irgendetwas überschrieben wird.
                 let backup = url.deletingLastPathComponent()
@@ -126,7 +135,7 @@ final class AppStore: ObservableObject {
 
     private func save() {
         let data = AppData(plans: plans, logs: logs, customExercises: customExercises, body: body,
-                           settings: settings, seeded: seeded, foods: foods, water: water)
+                           settings: settings, seeded: seeded, foods: foods, water: water, bodyScans: bodyScans)
         if let encoded = try? JSONEncoder.forge.encode(data) {
             try? encoded.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }

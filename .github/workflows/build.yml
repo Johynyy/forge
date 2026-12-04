@@ -38,6 +38,8 @@ jobs:
           test -d "$APP/Watch/ForgeWatch.app" && echo "OK: Watch-App eingebettet"
           test -f "$APP/Exercises.txt" && echo "OK: Übungsliste iPhone ($(grep -vc '^#' "$APP/Exercises.txt") Zeilen)"
           test -f "$APP/Watch/ForgeWatch.app/Exercises.txt" && echo "OK: Übungsliste Uhr"
+          test -d "$APP/Watch/ForgeWatch.app/PlugIns/ForgeWatchWidget.appex" && echo "OK: Zifferblatt-Komplikation eingebettet"
+          echo "Übungsbilder iPhone: $(ls "$APP" | grep -c '^ex_.*\.jpg$')  Uhr: $(ls "$APP/Watch/ForgeWatch.app" | grep -c '^ex_.*\.jpg$')"
           /usr/libexec/PlistBuddy -c "Print :WKApplication" -c "Print :WKCompanionAppBundleIdentifier" -c "Print :WKBackgroundModes" "$APP/Watch/ForgeWatch.app/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :NSHealthShareUsageDescription" "$APP/Info.plist"
 

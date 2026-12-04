@@ -280,6 +280,9 @@ struct ExerciseInfoWatch: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 Text(ex?.name ?? exerciseId).font(.app(16, .bold))
+                if ExerciseMedia.hasImages(exerciseId) {
+                    ExerciseAnimationView(exerciseId: exerciseId, cornerRadius: 12)
+                }
                 if let note { Text(note).font(.app(13, .bold)).foregroundStyle(Theme.accent) }
                 if let ex {
                     Text("Hauptmuskeln").font(.app(11)).foregroundStyle(.secondary)
@@ -290,7 +293,6 @@ struct ExerciseInfoWatch: View {
                     }
                     Text(ex.equipment.name).font(.app(12)).foregroundStyle(.secondary)
                 }
-                Text("Animationen folgen in Version 3.").font(.app(11)).foregroundStyle(.secondary)
             }
         }
     }

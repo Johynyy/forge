@@ -4,7 +4,12 @@ import UserNotifications
 /// Mit einer gratis Apple-ID läuft die App 7 Tage. Hier wird das Ablaufdatum
 /// aus der eingebetteten Signatur gelesen, damit die App rechtzeitig erinnert.
 enum AppExpiry {
-    static var expirationDate: Date? {
+    static var expirationDate: Date? { profile?["ExpirationDate"] as? Date }
+
+    /// Team-ID aus der Signatur (z. B. „AB12CD34EF“).
+    static var teamID: String? { (profile?["TeamIdentifier"] as? [String])?.first }
+
+    private static var profile: [String: Any]? {
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
               let data = try? Data(contentsOf: url),
               let text = String(data: data, encoding: .isoLatin1),
@@ -13,7 +18,7 @@ enum AppExpiry {
         let xml = String(text[start.lowerBound..<end.upperBound])
         guard let plistData = xml.data(using: .isoLatin1),
               let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any] else { return nil }
-        return plist["ExpirationDate"] as? Date
+        return plist
     }
 
     static var daysLeft: Int? {

@@ -69,7 +69,7 @@ struct AddFoodView: View {
     @State private var confidence: String?
     @State private var note: String?
     @State private var keyInput = ""
-    @State private var hasKey = GeminiClient.shared.hasKey
+    @State private var hasKey = false
 
     private var canAnalyze: Bool {
         (!mode.needsPhoto || image != nil) && (!mode.needsText || !text.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -111,6 +111,7 @@ struct AddFoodView: View {
                 }
             }
             .onAppear {
+                hasKey = AIService.hasKey(store.settings)
                 if let e = existing {
                     title = e.title; items = e.items; confidence = e.confidence; note = e.note
                     image = FoodPhotos.load(e.photo)
@@ -141,7 +142,17 @@ struct AddFoodView: View {
     }
 
     @ViewBuilder private var inputSection: some View {
-        if !hasKey { keyCard }
+        if !hasKey {
+            if store.settings.aiProvider == "claude" {
+                Card {
+                    Label("Claude-Schlüssel fehlt", systemImage: "key.fill").font(.app(16, .bold))
+                    Text("Trag deinen Claude-API-Schlüssel unter Profil → Ernährung & KI ein, oder wechsle dort zu Gemini (gratis).")
+                        .font(.app(13)).foregroundStyle(.secondary)
+                }
+            } else {
+                keyCard
+            }
+        }
 
         Picker("", selection: $mode) {
             ForEach(FoodInputMode.allCases) { Label($0.name, systemImage: $0.icon).tag($0) }
@@ -192,7 +203,7 @@ struct AddFoodView: View {
         Button { analyze() } label: {
             HStack(spacing: 8) {
                 if loading { ProgressView().tint(Theme.onAccent) } else { Image(systemName: "sparkles") }
-                Text(loading ? "KI schätzt …" : "Mit KI schätzen")
+                Text(loading ? "\(AIService.name(store.settings)) schätzt …" : "Mit KI schätzen")
             }
         }
         .buttonStyle(AccentButtonStyle())
@@ -305,7 +316,7 @@ struct AddFoodView: View {
         let m = meal
         Task {
             do {
-                let r = try await GeminiClient.shared.analyzeFood(image: img, text: t, meal: m)
+                let r = try await AIService.analyzeFood(image: img, text: t, meal: m, settings: store.settings)
                 await MainActor.run {
                     title = r.title
                     items = r.items.map { FoodItem(name: $0.name, grams: $0.grams,

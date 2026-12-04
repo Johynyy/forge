@@ -165,9 +165,18 @@ final class GeminiClient {
     }
 
     func analyzeFood(image: UIImage?, text: String, meal: MealType) async throws -> FoodAnalysis {
-        var parts: [[String: Any]] = [["text": Self.prompt(text: text, meal: meal, hasImage: image != nil)]]
-        if let image, let jpeg = image.resized(maxSide: 1024).jpegData(compressionQuality: 0.7) {
-            parts.append(["inline_data": ["mime_type": "image/jpeg", "data": jpeg.base64EncodedString()]])
+        let answer = try await ask(prompt: Self.prompt(text: text, meal: meal, hasImage: image != nil),
+                                   images: image.map { [$0] } ?? [])
+        return try AIService.decodeJSON(FoodAnalysis.self, from: answer)
+    }
+
+    /// Allgemeine Anfrage mit Text + Bildern. Antwort als JSON-Text.
+    func ask(prompt: String, images: [UIImage]) async throws -> String {
+        var parts: [[String: Any]] = [["text": prompt]]
+        for image in images {
+            if let jpeg = image.resized(maxSide: 1024).jpegData(compressionQuality: 0.7) {
+                parts.append(["inline_data": ["mime_type": "image/jpeg", "data": jpeg.base64EncodedString()]])
+            }
         }
         let body: [String: Any] = [
             "contents": [["role": "user", "parts": parts]],
@@ -179,7 +188,7 @@ final class GeminiClient {
             do {
                 let (data, status) = try await request("/models/\(model):generateContent", body: body)
                 switch status {
-                case 200: return try Self.parse(data)
+                case 200: return try Self.text(from: data)
                 case 400, 401, 403:
                     if let s = String(data: data, encoding: .utf8), s.contains("API_KEY") || s.contains("API key") { throw GeminiError.invalidKey }
                     lastError = GeminiError.badResponse("Code \(status)")
@@ -192,9 +201,18 @@ final class GeminiClient {
                 lastError = error
             }
         }
-        // Modellliste könnte veraltet sein: beim nächsten Mal neu laden.
         UserDefaults.standard.removeObject(forKey: modelCacheKey)
         throw lastError
+    }
+
+    static func text(from data: Data) throws -> String {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let candidates = json["candidates"] as? [[String: Any]],
+              let content = candidates.first?["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]] else { throw GeminiError.badResponse("Keine Antwort.") }
+        let text = parts.compactMap { $0["text"] as? String }.joined()
+        guard !text.isEmpty else { throw GeminiError.badResponse("Leere Antwort.") }
+        return text
     }
 
     static func prompt(text: String, meal: MealType, hasImage: Bool) -> String {
@@ -218,20 +236,4 @@ final class GeminiClient {
         """
     }
 
-    static func parse(_ data: Data) throws -> FoodAnalysis {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
-              let content = candidates.first?["content"] as? [String: Any],
-              let parts = content["parts"] as? [[String: Any]] else { throw GeminiError.badResponse("Keine Antwort.") }
-        var text = parts.compactMap { $0["text"] as? String }.joined()
-        text = text.replacingOccurrences(of: "```json", with: "").replacingOccurrences(of: "```", with: "")
-        if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}") {
-            text = String(text[start...end])
-        }
-        guard let jsonData = text.data(using: .utf8),
-              let result = try? JSONDecoder().decode(FoodAnalysis.self, from: jsonData), !result.items.isEmpty else {
-            throw GeminiError.badResponse("Bitte nochmals versuchen.")
-        }
-        return result
-    }
 }

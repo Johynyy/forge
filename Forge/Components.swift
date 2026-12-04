@@ -92,6 +92,12 @@ struct ExerciseInfoView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HeadlineText(text: exercise.name, size: 28)
+                if ExerciseMedia.hasImages(exercise.id) {
+                    ExerciseAnimationView(exerciseId: exercise.id)
+                    if let note = ExerciseMedia.similarNote[exercise.id] {
+                        Text(note).font(.app(12)).foregroundStyle(.secondary)
+                    }
+                }
                 HStack(spacing: 8) {
                     Chip(text: exercise.equipment.name, filled: true)
                     Chip(text: exercise.mechanic.name)
