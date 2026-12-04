@@ -1,55 +1,49 @@
-# FORGE – Training auf iPhone & Apple Watch
+# FORGE – Training & Ernährung auf iPhone und Apple Watch
 
-Eigene Fitness-App: Trainingspläne, über 280 Übungen, Sätze/Gewicht/Pausen, Progression,
-Rekorde, Muskel-Übersicht. Die Watch-App misst Puls und Kalorien und funktioniert ohne Handy.
+Eigene Fitness-App für Muskelaufbau (Hardgainer): Trainingspläne, 280 Übungen, Progression,
+Rekorde, Muskel-Übersicht, Ernährung mit KI (Foto/Text), Körper-Check. Die Watch-App misst
+Puls und Kalorien und funktioniert ohne Handy.
 
-## Einmalige Einrichtung (ca. 20–30 Minuten)
+## Neue Version holen (Update)
 
-1. **Xcode installieren**: Mac App Store → „Xcode“ → Laden (gratis, gross: ca. 10 GB).
+1. Xcode öffnen → Menü **Integrate → Pull…** → **Pull**.
+   - Meldet Xcode, dass lokale Änderungen im Weg sind: zuerst **Integrate → Discard All Changes…**
+     (verwirft nur deine Team-Auswahl, nicht deine App-Daten), dann Pull.
+2. Falls nötig, bei allen Targets das Team wählen (siehe Einrichtung, Schritt 5).
+3. iPhone anschliessen → **▶︎**. Deine Daten in der App bleiben erhalten.
 
-2. **Code herunterladen**: Auf der GitHub-Seite dieses Projekts → grüner Knopf **Code** → **Download ZIP** → entpacken.
+## Einmalige Einrichtung
 
-3. **Projekt öffnen**: Doppelklick auf `Forge.xcodeproj`.
-
-4. **Apple-ID hinzufügen**: Xcode → Einstellungen (⌘,) → **Accounts** → **+** → Apple ID → anmelden.
-
-5. **Team wählen** (für beide Teile der App):
-   - Links oben auf das blaue Projekt „Forge“ klicken.
-   - Unter TARGETS **Forge** wählen → Reiter **Signing & Capabilities** → bei **Team** deinen Namen „(Personal Team)“ wählen.
-   - Dasselbe für **ForgeWatch**.
-   - Falls rot steht „Bundle Identifier nicht verfügbar“: Im Reiter **Build Settings** nach `FORGE_BUNDLE_ID` suchen und die Endung ändern (z. B. `ch.forgefit.app.k7q3` → `ch.forgefit.app.jk42`).
-
-6. **Entwicklermodus einschalten**:
-   - iPhone per Kabel an den Mac anschliessen, „Vertrauen“ tippen.
-   - iPhone: Einstellungen → Datenschutz & Sicherheit → **Entwicklermodus** → ein → Neustart.
-   - Apple Watch: Einstellungen → Datenschutz & Sicherheit → **Entwicklermodus** → ein (erscheint erst, nachdem das iPhone einmal mit Xcode verbunden war).
-
-7. **Installieren**: Oben in Xcode als Ziel **Forge** und dein iPhone wählen → ▶︎ drücken.
-
-8. **Entwickler vertrauen** (nur beim ersten Mal): iPhone → Einstellungen → Allgemein → **VPN & Geräteverwaltung** → deine Apple-ID → **Vertrauen**.
-
-9. **Watch-App**: Sie wird normalerweise automatisch mitinstalliert. Falls nicht: Watch-App auf dem iPhone → ganz unten bei „Verfügbare Apps“ → FORGE → **Installieren**.
-
-10. **Apple Health erlauben**: Beim ersten Öffnen (iPhone und Uhr) alles erlauben, damit Puls und Kalorien funktionieren.
+1. **Xcode** aus dem Mac App Store installieren.
+2. In Xcode: **Clone…** → `https://github.com/Johynyy/forge.git`.
+3. Xcode → Einstellungen → **Accounts** → Apple-ID hinzufügen.
+4. Links oben auf das blaue **Forge** klicken.
+5. Unter TARGETS bei **Forge**, **ForgeWatch** und **ForgeWatchWidget**: Reiter **Signing & Capabilities** →
+   **Team** = dein Name (Personal Team).
+6. iPhone per Kabel verbinden, auf iPhone und Uhr den **Entwicklermodus** einschalten
+   (Einstellungen → Datenschutz & Sicherheit → Entwicklermodus).
+7. Oben dein iPhone als Ziel wählen → **▶︎**.
+8. iPhone: Einstellungen → Allgemein → **VPN & Geräteverwaltung** → deiner Apple-ID **vertrauen**.
+9. In FORGE: Apple Health erlauben. Unter **Profil → Ernährung & KI** den Gemini-Schlüssel eintragen
+   (gratis: aistudio.google.com/apikey) und **Speichern & testen**.
 
 ## Alle 7 Tage erneuern (ca. 1 Minute)
 
 Mit einer gratis Apple-ID läuft die App 7 Tage. FORGE erinnert dich einen Tag vorher.
+Mac öffnen → iPhone verbinden → in Xcode **▶︎**. Daten bleiben erhalten.
 
-1. Mac öffnen, iPhone per Kabel verbinden.
+## Apple Watch
 
-2. Xcode → `Forge.xcodeproj` → ▶︎ drücken.
+- Training: Uhr → FORGE → Plan → **Start**. Gewicht/Wdh antippen und mit der **Krone** ändern → ✓.
+- Pause startet automatisch, am Ende vibriert die Uhr.
+- Übungsname antippen: Animation der Ausführung und Muskeln.
+- Finger nach rechts wischen: Puls, Zeit, Kalorien, Beenden. Nach links: Übungsliste.
+- **Zifferblatt:** Zifferblatt lange drücken → Bearbeiten → Komplikationen → **FORGE**.
 
-Deine Daten bleiben dabei erhalten.
+## Hinweise
 
-## Training ohne Handy
-
-1. Auf der Uhr FORGE öffnen → Plan antippen → **Start**.
-
-2. Gewicht oder Wdh. antippen → mit der **Krone** einstellen → ✓.
-
-3. Die Pause startet automatisch, am Ende vibriert die Uhr.
-
-4. Finger nach rechts wischen: Puls, Zeit, Kalorien, Beenden. Finger nach links wischen: Übungsliste.
-
-5. Das Training landet in Apple Health und wird ans iPhone geschickt, sobald es wieder in der Nähe ist.
+- Übungsbilder: «Free Exercise DB» (github.com/yuhonas/free-exercise-db), gemeinfrei (Unlicense).
+  Jede Zuordnung wurde einzeln geprüft.
+- KI-Schätzungen von Kalorien und Körperfett sind ungefähre Werte.
+- Körperfotos bleiben nur auf dem iPhone.
+- `scripts/gen_pbxproj.py` erzeugt die Xcode-Projektdatei.
