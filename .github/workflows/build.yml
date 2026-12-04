@@ -15,8 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode-Version
-        run: xcodebuild -version
+      - name: Neuestes Xcode wählen
+        run: |
+          echo "Verfügbar:"; ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|rc|release_candidate" | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
 
       - name: iPhone-App + Watch-App bauen (Simulator, ohne Signatur)
         run: |
