@@ -48,12 +48,17 @@ final class AppStore: ObservableObject {
             plans = SamplePlans.all
             seeded = true
         }
+        if DemoData.isEnabled {
+            plans = SamplePlans.all
+            logs = DemoData.logs(for: plans, custom: customExercises)
+            body = DemoData.body
+        }
         loading = false
-        save()
+        if !DemoData.isEnabled { save() }
     }
 
     private func changed() {
-        guard !loading else { return }
+        guard !loading, !DemoData.isEnabled else { return }
         save()
         onChange?()
     }
@@ -82,6 +87,62 @@ final class AppStore: ObservableObject {
 
     var latestWeight: Double? {
         body.sorted { $0.date > $1.date }.first(where: { $0.weight != nil })?.weight
+    }
+
+    // MARK: Plan-Reihenfolge & Woche
+
+    func planIndex(_ id: UUID?) -> Int { plans.firstIndex { $0.id == id } ?? 0 }
+
+    /// Nächster Plan in der Reihenfolge A → B → C → A … (nach dem zuletzt trainierten Plan).
+    var nextPlan: WorkoutPlan? {
+        guard !plans.isEmpty else { return nil }
+        guard let last = sortedLogs.first(where: { log in plans.contains { $0.id == log.planId } }),
+              let i = plans.firstIndex(where: { $0.id == last.planId }) else { return plans.first }
+        return plans[(i + 1) % plans.count]
+    }
+
+    var weekStart: Date { Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Calendar.current.startOfDay(for: Date()) }
+    var weekLogs: [WorkoutLog] { logs.filter { $0.start >= weekStart } }
+
+    /// Für jeden Wochentag (Mo–So) die Plan-Farbindizes der Trainings an diesem Tag.
+    var weekDays: [(date: Date, planIndices: [Int])] {
+        let cal = Calendar.current
+        return (0..<7).map { offset in
+            let day = cal.date(byAdding: .day, value: offset, to: weekStart) ?? weekStart
+            let indices = logs.filter { cal.isDate($0.start, inSameDayAs: day) }.map { planIndex($0.planId) }
+            return (day, indices)
+        }
+    }
+
+    /// Anzahl Wochen am Stück mit mindestens einem Training (aktuelle Woche zählt, wenn schon trainiert).
+    var streakWeeks: Int {
+        let cal = Calendar.current
+        var count = 0
+        var start = weekStart
+        if !logs.contains(where: { $0.start >= start }) {
+            start = cal.date(byAdding: .weekOfYear, value: -1, to: start) ?? start
+        }
+        while true {
+            let end = cal.date(byAdding: .weekOfYear, value: 1, to: start) ?? start
+            guard logs.contains(where: { $0.start >= start && $0.start < end }) else { break }
+            count += 1
+            start = cal.date(byAdding: .weekOfYear, value: -1, to: start) ?? start
+        }
+        return count
+    }
+
+    /// Sätze pro Muskel und Woche, wenn jeder Plan einmal pro Woche gemacht wird.
+    var plannedSetsPerMuscle: [Muscle: Double] {
+        var result: [Muscle: Double] = [:]
+        for plan in plans {
+            for pe in plan.exercises {
+                guard let ex = exercise(pe.exerciseId) else { continue }
+                let n = Double(pe.sets)
+                for m in ex.primary { result[m, default: 0] += n }
+                for m in ex.secondary { result[m, default: 0] += n * 0.5 }
+            }
+        }
+        return result
     }
 
     func watchContext() -> WatchContext {

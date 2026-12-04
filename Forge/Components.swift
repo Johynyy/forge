@@ -117,3 +117,78 @@ extension View {
         self.scrollContentBackground(.hidden).background(Theme.background)
     }
 }
+
+/// Ring mit zwei Segmenten: Grundumsatz (grau) + aktive Kalorien (Signalfarbe).
+struct CalorieRing: View {
+    let active: Double
+    let resting: Double
+    var lineWidth: CGFloat = 14
+
+    var body: some View {
+        let total = max(active + resting, 1)
+        let restFrac = resting / total
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.08), lineWidth: lineWidth)
+            Circle().trim(from: 0, to: restFrac)
+                .stroke(Color.primary.opacity(0.35), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Circle().trim(from: restFrac, to: 1)
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: "flame.fill")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(Theme.accent)
+        }
+        .animation(.easeOut(duration: 0.6), value: active)
+    }
+}
+
+/// Wochen-Leiste Mo–So: farbiger Punkt pro Training (Farbe des Plans), heute umrandet.
+struct WeekStrip: View {
+    let days: [(date: Date, planIndices: [Int])]
+
+    private static let letter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_CH")
+        f.dateFormat = "EEEEE"
+        return f
+    }()
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.offset) { _, day in
+                let isToday = Calendar.current.isDateInToday(day.date)
+                let trained = !day.planIndices.isEmpty
+                VStack(spacing: 6) {
+                    Text(Self.letter.string(from: day.date))
+                        .font(.app(12, .bold))
+                        .foregroundStyle(isToday ? .primary : .secondary)
+                    ZStack {
+                        Circle()
+                            .fill(trained ? PlanPalette.color(day.planIndices[0]) : Color.primary.opacity(0.07))
+                        if trained {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .black))
+                                .foregroundStyle(PlanPalette.onColor(day.planIndices[0]))
+                        } else {
+                            Text(Calendar.current.component(.day, from: day.date).description)
+                                .font(.app(13, .bold))
+                                .foregroundStyle(isToday ? .primary : .secondary)
+                        }
+                    }
+                    .frame(width: 36, height: 36)
+                    .overlay(Circle().stroke(isToday ? Color.primary : .clear, lineWidth: 2).padding(-3))
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+/// Farbiger Streifen links an einer Karte (für Plan-Farben).
+struct ColorBar: View {
+    let color: Color
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 6)
+    }
+}

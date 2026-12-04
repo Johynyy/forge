@@ -126,18 +126,26 @@ struct CurrentSetPage: View {
         return "SATZ \(idx)/\(works.count)"
     }
 
+    /// Antippen wählt, was die Krone ändert (grün umrandet + Kronen-Symbol).
     private func valueBox(_ value: String, _ unit: String, _ f: EditField) -> some View {
-        Button { field = f } label: {
-            VStack(spacing: 0) {
-                Text(value).font(.app(24, .heavy, italic: true)).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-                Text(unit).font(.app(10, .bold)).foregroundStyle(.secondary)
+        let active = field == f
+        return VStack(spacing: 0) {
+            Text(value).font(.app(30, .heavy, italic: true)).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
+            HStack(spacing: 3) {
+                if active { Image(systemName: "arrow.up.arrow.down").font(.system(size: 8, weight: .bold)) }
+                Text(unit).font(.app(10, .bold))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 5)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(field == f ? Theme.accent : .clear, lineWidth: 2))
+            .foregroundStyle(active ? Theme.accent : .secondary)
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .background(active ? Theme.accent.opacity(0.14) : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? Theme.accent : .clear, lineWidth: 2))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            field = f
+            WKInterfaceDevice.current().play(.click)
+        }
     }
 
     private func syncCrown() {

@@ -37,13 +37,17 @@ struct WatchRootView: View {
                         Text("Öffne FORGE einmal auf dem iPhone, dann erscheinen hier deine Pläne.")
                             .font(.app(14))
                     }
-                    ForEach(store.plans) { plan in
+                    ForEach(Array(store.plans.enumerated()), id: \.element.id) { i, plan in
                         NavigationLink {
-                            PlanPreviewView(plan: plan) { start(plan) }
+                            PlanPreviewView(plan: plan, colorIndex: i) { start(plan) }
                         } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(plan.name.uppercased()).font(.app(18, .heavy, italic: true))
-                                Text("\(plan.exercises.count) Übungen").font(.app(13)).foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                RoundedRectangle(cornerRadius: 2).fill(PlanPalette.color(i)).frame(width: 4)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(plan.name.uppercased()).font(.app(17, .heavy, italic: true))
+                                        .lineLimit(2).minimumScaleFactor(0.7)
+                                    Text("\(plan.exercises.count) Übungen").font(.app(13)).foregroundStyle(.secondary)
+                                }
                             }
                             .padding(.vertical, 4)
                         }
@@ -64,17 +68,19 @@ struct WatchRootView: View {
 struct PlanPreviewView: View {
     @EnvironmentObject var store: WatchStore
     let plan: WorkoutPlan
+    var colorIndex: Int = 0
     var onStart: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Button(action: onStart) {
-                    Label("Start", systemImage: "play.fill").font(.app(17, .bold)).foregroundStyle(Theme.onAccent)
+                    Label("Start", systemImage: "play.fill").font(.app(17, .bold))
+                        .foregroundStyle(PlanPalette.onColor(colorIndex))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Theme.accent)
+                .tint(PlanPalette.color(colorIndex))
 
                 ForEach(Array(plan.exercises.enumerated()), id: \.element.id) { i, pe in
                     let ex = ExerciseLibrary.exercise(pe.exerciseId, custom: store.customExercises)

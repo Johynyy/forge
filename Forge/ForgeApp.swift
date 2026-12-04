@@ -21,7 +21,7 @@ struct ForgeApp: App {
                 .environmentObject(health)
                 .tint(.primary)
                 .onAppear {
-                    health.requestAccess()
+                    if DemoData.isEnabled { health.useDemoValues() } else { health.requestAccess() }
                     AppExpiry.scheduleReminder()
                     sync.push()
                 }
@@ -30,7 +30,8 @@ struct ForgeApp: App {
 }
 
 struct RootView: View {
-    @State private var tab = 0
+    /// Start-Tab per Startargument `-startTab N` (für automatische Screenshots).
+    @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
 
     var body: some View {
         TabView(selection: $tab) {

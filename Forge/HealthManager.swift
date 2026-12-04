@@ -23,8 +23,15 @@ final class HealthManager: ObservableObject {
         }
     }
 
+    /// Nur für Screenshots im Simulator.
+    func useDemoValues() {
+        activeToday = 412
+        restingToday = 1684
+        available = true
+    }
+
     func refresh() {
-        guard available else { return }
+        guard available, !DemoData.isEnabled else { return }
         sumToday(.activeEnergyBurned) { [weak self] v in self?.activeToday = v }
         sumToday(.basalEnergyBurned) { [weak self] v in self?.restingToday = v }
     }

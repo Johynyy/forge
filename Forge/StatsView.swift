@@ -10,6 +10,7 @@ struct StatsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HeadlineText(text: "Fortschritt", size: 36)
+                        .padding(.top, 8)
                     Picker("", selection: $segment) {
                         Text("Übersicht").tag(0)
                         Text("Rekorde").tag(1)
@@ -17,9 +18,8 @@ struct StatsView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    if store.logs.isEmpty {
-                        EmptyState(icon: "chart.line.uptrend.xyaxis", title: "Noch keine Trainings",
-                                   text: "Nach deinem ersten Training siehst du hier, wo du stärker wirst.")
+                    if store.logs.isEmpty && segment != 2 {
+                        EmptyProgressPreview(showMuscles: { segment = 2 })
                     } else {
                         switch segment {
                         case 0: OverviewSection()
@@ -28,8 +28,73 @@ struct StatsView: View {
                         }
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
             }
+        }
+    }
+}
+
+/// Vorschau, solange noch kein Training gespeichert ist.
+private struct EmptyProgressPreview: View {
+    @EnvironmentObject var store: AppStore
+    var showMuscles: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Card {
+                HStack(spacing: 14) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(width: 46, height: 46)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Noch keine Trainings").font(.app(17, .bold))
+                        Text("Nach deinem ersten Training siehst du hier Rekorde, Kurven und wo du stärker wirst.")
+                            .font(.app(13)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Button(action: showMuscles) {
+                Card {
+                    HStack {
+                        SectionTitle(text: "So trainiert dein Plan pro Woche")
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.secondary).padding(.top, 8)
+                    }
+                    MuscleMapView(values: store.plannedSetsPerMuscle, maxValue: 16)
+                        .frame(height: 220)
+                    Text("Je heller, desto mehr Sätze. Fokus deines Plans: \(focusRegions).")
+                        .font(.app(13)).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Card {
+                SectionTitle(text: "So wirst du stärker")
+                tip("1", "Gewicht und Wiederholungen bei jedem Satz eintragen, auf der Uhr oder dem Handy.")
+                tip("2", "Schaffst du in allen Sätzen das obere Ende (z. B. 12), schlägt FORGE beim nächsten Mal mehr Gewicht vor.")
+                tip("3", "Hier siehst du dann pro Übung eine Kurve, wie dein Maximum steigt.")
+            }
+        }
+    }
+
+    /// Die drei Körperbereiche mit den meisten geplanten Sätzen.
+    private var focusRegions: String {
+        var byRegion: [MuscleRegion: Double] = [:]
+        for (m, v) in store.plannedSetsPerMuscle { byRegion[m.region, default: 0] += v }
+        return byRegion.sorted { $0.value > $1.value }.prefix(3).map(\.key.name).joined(separator: ", ")
+    }
+
+    private func tip(_ n: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(n).font(.app(14, .heavy, italic: true))
+                .foregroundStyle(Theme.onAccent)
+                .frame(width: 26, height: 26)
+                .background(Theme.accent, in: Circle())
+            Text(text).font(.app(14)).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -264,19 +329,30 @@ struct WorkoutDetailView: View {
 private struct MuscleSection: View {
     @EnvironmentObject var store: AppStore
     @State private var days = 7
+    @State private var planned: Bool? = nil
 
     var body: some View {
+        let showPlanned = planned ?? store.logs.isEmpty
         let since = Date().addingTimeInterval(-Double(days) * 86400)
         let values = Progression.setsPerMuscle(store.logs.filter { $0.start >= since }, custom: store.customExercises)
         let weeks = Double(days) / 7
-        let perWeek = values.mapValues { $0 / weeks }
+        let perWeek = showPlanned ? store.plannedSetsPerMuscle : values.mapValues { $0 / weeks }
         VStack(alignment: .leading, spacing: 14) {
-            Picker("", selection: $days) {
-                Text("7 Tage").tag(7)
-                Text("30 Tage").tag(30)
-                Text("90 Tage").tag(90)
+            Picker("", selection: Binding(get: { showPlanned }, set: { planned = $0 })) {
+                Text("Gemacht").tag(false)
+                Text("Laut Plan").tag(true)
             }
             .pickerStyle(.segmented)
+            if !showPlanned {
+                Picker("", selection: $days) {
+                    Text("7 Tage").tag(7)
+                    Text("30 Tage").tag(30)
+                    Text("90 Tage").tag(90)
+                }
+                .pickerStyle(.segmented)
+            } else {
+                Text("Wenn du jeden Plan einmal pro Woche machst.").font(.app(13)).foregroundStyle(.secondary)
+            }
             Card {
                 MuscleMapView(values: perWeek, maxValue: 16)
                     .frame(height: 340)

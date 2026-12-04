@@ -77,3 +77,19 @@ struct OutlineButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
+
+/// Jeder Plan bekommt eine eigene Farbe (nach Position in der Liste: A, B, C …).
+enum PlanPalette {
+    static let colors: [Color] = [
+        Theme.accent,                                   // Limette
+        Color(red: 0.24, green: 0.55, blue: 1.0),       // Elektrisch-Blau
+        Color(red: 1.0, green: 0.55, blue: 0.17),       // Orange
+        Color(red: 0.70, green: 0.42, blue: 1.0),       // Violett
+        Color(red: 0.16, green: 0.85, blue: 0.80)       // Türkis
+    ]
+    /// Schriftfarbe auf der Planfarbe (Schwarz auf hellen, Weiss auf dunklen Farben).
+    static let onColors: [Color] = [.black, .white, .black, .white, .black]
+
+    static func color(_ index: Int) -> Color { colors[((index % colors.count) + colors.count) % colors.count] }
+    static func onColor(_ index: Int) -> Color { onColors[((index % onColors.count) + onColors.count) % onColors.count] }
+}
