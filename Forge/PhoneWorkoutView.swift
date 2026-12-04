@@ -324,7 +324,7 @@ struct RestOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.94).ignoresSafeArea()
+            Color.black.opacity(0.97).ignoresSafeArea()
             RadialGradient(colors: [color.opacity(0.35), .clear], center: .top, startRadius: 20, endRadius: 520)
                 .ignoresSafeArea()
             TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
