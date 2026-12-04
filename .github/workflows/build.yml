@@ -97,11 +97,20 @@ jobs:
           mkdir -p shots
           for mode in dark light; do
             xcrun simctl ui "$UDID" appearance $mode
+            sleep 3
             for t in 0 1 2 3; do
-              xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-              xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab $t
-              sleep 8
-              xcrun simctl io "$UDID" screenshot "shots/$mode-tab$t.png"
+              for attempt in 1 2 3; do
+                xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+                sleep 3
+                xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab $t
+                sleep 12
+                if xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:$BID"; then
+                  xcrun simctl io "$UDID" screenshot "shots/$mode-tab$t.png"
+                  echo "OK $mode tab$t (Versuch $attempt)"
+                  break
+                fi
+                echo "App lief nicht: $mode tab$t, Versuch $attempt"
+              done
             done
           done
           ls -la shots
