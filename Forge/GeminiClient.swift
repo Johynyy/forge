@@ -216,22 +216,34 @@ final class GeminiClient {
     }
 
     static func prompt(text: String, meal: MealType, hasImage: Bool) -> String {
-        """
-        Du bist ein erfahrener Ernährungsberater. Schätze die Nährwerte einer Mahlzeit (\(meal.name)).
-        \(hasImage ? "Analysiere das Foto. Schätze Portionsgrössen realistisch anhand von Teller, Besteck und Verpackungen." : "Es gibt kein Foto, nur die Beschreibung.")
-        \(text.isEmpty ? "" : "Beschreibung der Person (hat Vorrang vor dem Foto, besonders bei Mengen): \(text)")
+        let photoRules: String
+        if hasImage {
+            photoRules = """
+            So gehst du beim Foto vor:
+            1. Erkenne jedes Lebensmittel einzeln, auch Beilagen, Saucen und Getränke.
+            2. Schätze die Menge über Grössenvergleiche: Teller (Standard ca. 26 cm), Besteck, Hände, Gläser, Verpackungen.
+            3. Ist ein Etikett oder eine Nährwerttabelle lesbar, nutze diese Werte.
+            4. Rechne unsichtbare Kalorien dazu, wenn sie wahrscheinlich sind (Öl/Butter beim Braten, Dressing, Zucker im Getränk).
+
+            """
+        } else {
+            photoRules = "Es gibt kein Foto, nur die Beschreibung. Nimm übliche Schweizer Portionsgrössen an."
+        }
+        return """
+        Du bist ein sehr genauer Ernährungsberater in der Schweiz. Schätze Kalorien und Nährwerte dieser Mahlzeit (\(meal.name)).
+
+        \(photoRules)
+        \(text.isEmpty ? "" : "Angaben der Person (haben Vorrang, besonders bei Mengen und Zubereitung): \(text)")
 
         Regeln:
-        - Zerlege die Mahlzeit in einzelne Lebensmittel.
-        - Namen auf Deutsch (Schweizer Schreibweise, kein ß), kurz.
-        - grams = geschätzte Menge in Gramm (oder Milliliter bei Getränken).
-        - kcal, protein, carbs, fat = Werte für genau diese Menge, als Zahlen ohne Einheit.
-        - Versteckte Kalorien mitzählen (Öl, Butter, Saucen, Dressing), wenn sie wahrscheinlich sind.
-        - Wenn etwas unklar ist, nimm die wahrscheinlichste übliche Portion.
-        - confidence: "hoch", "mittel" oder "tief".
-        - note: ein kurzer Satz auf Deutsch (z. B. was unsicher war).
+        - Namen kurz auf Deutsch (Schweizer Schreibweise, kein ß), z. B. "Pouletbrust", "Rösti", "Vollmilch".
+        - grams = Menge in Gramm (Getränke in Milliliter).
+        - kcal, protein, carbs, fat = Werte für genau diese Menge, nur Zahlen.
+        - Lieber realistisch als zu tief schätzen: Restaurant- und Mensa-Portionen sind oft grösser.
+        - confidence: "hoch" (klar erkennbar oder Etikett), "mittel" oder "tief" (Menge/Inhalt unklar).
+        - note: ein kurzer hilfreicher Satz, z. B. was unsicher war oder ein Tipp für mehr Eiweiss.
 
-        Antworte NUR mit JSON genau in diesem Format:
+        Antworte NUR mit JSON in genau diesem Format:
         {"title": "kurzer Name der Mahlzeit", "items": [{"name": "…", "grams": 0, "kcal": 0, "protein": 0, "carbs": 0, "fat": 0}], "confidence": "mittel", "note": "…"}
         """
     }

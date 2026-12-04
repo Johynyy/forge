@@ -1,170 +1,514 @@
 import SwiftUI
 import AudioToolbox
 
-/// Training auf dem Handy (falls die Uhr mal nicht dabei ist). Ohne Puls.
+/// Training auf dem Handy: immer nur die aktuelle Übung im Fokus.
+/// Übersicht über das ganze Training per Knopf oben rechts.
 struct PhoneWorkoutView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: WorkoutSessionModel
+    @State private var showOverview = false
     @State private var confirmEnd = false
     @State private var info: Exercise?
-    @State private var restAlerted = false
+    @State private var finished: WorkoutLog?
 
     init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]]) {
         _model = StateObject(wrappedValue: WorkoutSessionModel(plan: plan, custom: custom, lastSets: lastSets))
     }
 
+    private var color: Color { PlanPalette.color(store.planIndex(model.planId)) }
+    private var onColor: Color { PlanPalette.onColor(store.planIndex(model.planId)) }
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    TimelineView(.periodic(from: model.start, by: 1)) { ctx in
-                        HStack {
-                            Text(Fmt.duration(ctx.date.timeIntervalSince(model.start)))
-                                .font(.app(17, .bold)).monospacedDigit()
-                            Spacer()
-                            Text("\(model.doneSets)/\(model.totalSets) Sätze").font(.app(15)).foregroundStyle(.secondary)
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if let finished {
+                WorkoutSummaryView(log: finished, color: color) { dismiss() }
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    progressBar.padding(.horizontal, 20).padding(.top, 10)
+                    ScrollView {
+                        if model.exercises.indices.contains(model.currentExercise) {
+                            exerciseFocus(model.currentExercise)
+                                .padding(20)
+                                .id(model.currentExercise)
+                                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                        removal: .opacity))
                         }
                     }
-                    ProgressView(value: Double(model.doneSets), total: Double(max(model.totalSets, 1)))
-                        .tint(Theme.accent)
-
-                    ForEach(Array(model.exercises.enumerated()), id: \.element.id) { e, ex in
-                        exerciseCard(e, ex)
-                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    bottomBar
                 }
-                .padding(16)
-                .padding(.bottom, 90)
-            }
-            .screenBackground()
-            .overlay(alignment: .bottom) { restBar }
-            .navigationTitle(model.planName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen", role: .destructive) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Beenden") { confirmEnd = true }.bold()
+                if model.restEnd != nil {
+                    RestOverlay(model: model, color: color, onColor: onColor)
+                        .transition(.opacity.combined(with: .scale(scale: 1.04)))
+                        .zIndex(1)
                 }
             }
-            .confirmationDialog("Training beenden und speichern?", isPresented: $confirmEnd, titleVisibility: .visible) {
-                Button("Speichern") {
-                    let log = model.makeLog(end: Date(), avgHR: nil, maxHR: nil, energy: nil, source: "phone")
-                    if !log.exercises.isEmpty { store.addLog(log) }
-                    dismiss()
-                }
-                Button("Verwerfen", role: .destructive) { dismiss() }
-            }
-            .sheet(item: $info) { ExerciseInfoView(exercise: $0) }
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .animation(.easeInOut(duration: 0.3), value: model.restEnd != nil)
+        .animation(.snappy, value: model.currentExercise)
+        .sheet(isPresented: $showOverview) {
+            WorkoutOverviewSheet(model: model, color: color, onFinish: { showOverview = false; finish() },
+                                 onDiscard: { showOverview = false; dismiss() })
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $info) { ExerciseInfoView(exercise: $0) }
+        .confirmationDialog("Training beenden?", isPresented: $confirmEnd, titleVisibility: .visible) {
+            Button("Speichern und beenden") { finish() }
+            Button("Verwerfen", role: .destructive) { dismiss() }
+            Button("Weiter trainieren", role: .cancel) {}
+        }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            // Nur für automatische Screenshots im Simulator: ersten Satz abschliessen → Pause.
+            if DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoRest") && model.doneSets == 0 {
+                model.complete(exercise: 0, set: model.currentSet)
+            }
+        }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    private func exerciseCard(_ e: Int, _ ex: DraftExercise) -> some View {
-        Card {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ex.name).font(.app(18, .bold))
-                    Text("\(ex.repMin)–\(ex.repMax) Wdh · Pause \(Fmt.duration(TimeInterval(ex.restSeconds)))")
-                        .font(.app(13)).foregroundStyle(.secondary)
-                    if let note = ex.suggestionNote { Chip(text: note, filled: note.hasPrefix("Stärker")) }
-                }
-                Spacer()
-                Button { info = store.exercise(ex.exerciseId) } label: { Image(systemName: "info.circle") }
-                    .foregroundStyle(.secondary)
-            }
-            HStack {
-                Text("SATZ").frame(width: 44, alignment: .leading)
-                Text("KG").frame(maxWidth: .infinity)
-                Text("WDH").frame(maxWidth: .infinity)
-                Text("").frame(width: 44)
-            }
-            .font(.app(11, .bold)).foregroundStyle(.secondary)
+    // MARK: Kopf
 
-            ForEach(Array(ex.sets.enumerated()), id: \.element.id) { s, set in
-                setRow(e, s, set)
+    private var header: some View {
+        HStack {
+            Button { confirmEnd = true } label: {
+                Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
+                    .frame(width: 40, height: 40).cardStyle(radius: 20)
             }
-            HStack {
-                Button("+ Satz") { model.addSet(to: e) }
-                Button("+ Dropsatz") { model.addSet(to: e, type: .drop) }
+            .buttonStyle(.plain)
+            Spacer()
+            VStack(spacing: 1) {
+                Text(model.planName).font(.app(15, .bold))
+                TimelineView(.periodic(from: model.start, by: 1)) { ctx in
+                    Text(Fmt.duration(ctx.date.timeIntervalSince(model.start)))
+                        .font(.app(13)).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button { showOverview = true } label: {
+                Image(systemName: "list.bullet").font(.system(size: 15, weight: .bold))
+                    .frame(width: 40, height: 40).cardStyle(radius: 20)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+    }
+
+    /// Ein Balken pro Übung: erledigt = Farbe, aktuell = halb, offen = grau.
+    private var progressBar: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(model.exercises.enumerated()), id: \.element.id) { i, ex in
+                let done = ex.sets.filter(\.done).count
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.12))
+                        Capsule().fill(color.opacity(i == model.currentExercise || done == ex.sets.count ? 1 : 0.6))
+                            .frame(width: geo.size.width * CGFloat(done) / CGFloat(max(ex.sets.count, 1)))
+                    }
+                }
+                .frame(height: i == model.currentExercise ? 6 : 4)
+                .onTapGesture { model.jump(toExercise: i) }
+            }
+        }
+        .frame(height: 6)
+    }
+
+    // MARK: Aktuelle Übung
+
+    private func exerciseFocus(_ e: Int) -> some View {
+        let ex = model.exercises[e]
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("ÜBUNG \(e + 1) VON \(model.exercises.count)")
+                    .font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
+                Spacer()
+                Button { info = store.exercise(ex.exerciseId) } label: {
+                    Label("Info", systemImage: "info.circle").font(.app(13, .bold))
+                }
+                .foregroundStyle(.secondary)
+            }
+            HeadlineText(text: ex.name, size: 28)
+            HStack(spacing: 8) {
+                Chip(text: "\(ex.repMin)–\(ex.repMax) Wdh")
+                Chip(text: "Pause \(Fmt.duration(TimeInterval(ex.restSeconds)))")
+                if let note = ex.suggestionNote { Chip(text: note, filled: note.hasPrefix("Stärker")) }
+            }
+
+            if ExerciseMedia.hasImages(ex.exerciseId) {
+                ExerciseAnimationView(exerciseId: ex.exerciseId)
+            }
+
+            if ex.sets.indices.contains(model.currentSet) && model.currentExercise == e {
+                currentSetCard(e, model.currentSet)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Array(ex.sets.enumerated()), id: \.element.id) { s, set in
+                    setRow(e, s, set)
+                    if s < ex.sets.count - 1 { Divider().padding(.leading, 44) }
+                }
+            }
+            .padding(.vertical, 4)
+            .cardStyle(radius: 18)
+
+            HStack(spacing: 10) {
+                Button { model.addSet(to: e) } label: { Label("Satz", systemImage: "plus") }
+                Button { model.addSet(to: e, type: .drop) } label: { Label("Dropsatz", systemImage: "arrow.down.right") }
             }
             .buttonStyle(OutlineButtonStyle())
         }
     }
 
-    private func setRow(_ e: Int, _ s: Int, _ set: DraftSet) -> some View {
-        let workIndex = model.exercises[e].sets.prefix(s + 1).filter { $0.type == .normal }.count
-        return HStack {
-            Text(set.type == .normal ? "\(workIndex)" : set.type.short)
-                .font(.app(16, .bold))
-                .foregroundStyle(set.type == .normal ? .primary : .secondary)
-                .frame(width: 44, alignment: .leading)
-            TextField("0", value: $model.exercises[e].sets[s].weight, format: .number)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.center)
-                .font(.app(18, .bold))
-                .padding(.vertical, 8)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-            TextField("0", value: $model.exercises[e].sets[s].reps, format: .number)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.center)
-                .font(.app(18, .bold))
-                .padding(.vertical, 8)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-            Button {
-                if set.done { model.uncomplete(exercise: e, set: s) }
-                else { model.complete(exercise: e, set: s); restAlerted = false; hideKeyboard() }
-            } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 16, weight: .black))
-                    .foregroundStyle(set.done ? Theme.onAccent : .secondary)
-                    .frame(width: 44, height: 38)
-                    .background(set.done ? Theme.accent : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-            }
-            .buttonStyle(.plain)
+    private func setTitle(_ ex: DraftExercise, _ s: Int) -> String {
+        let set = ex.sets[s]
+        switch set.type {
+        case .warmup: return "AUFWÄRMSATZ"
+        case .drop: return "DROPSATZ"
+        case .normal:
+            let n = ex.sets.prefix(s + 1).filter { $0.type == .normal }.count
+            return "SATZ \(n) VON \(ex.sets.filter { $0.type == .normal }.count)"
         }
-        .opacity(set.done ? 0.65 : 1)
+    }
+
+    /// Grosse Bedienung für den aktuellen Satz: Gewicht und Wiederholungen mit − / +.
+    private func currentSetCard(_ e: Int, _ s: Int) -> some View {
+        let ex = model.exercises[e]
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(setTitle(ex, s)).font(.app(12, .bold)).tracking(1.2).foregroundStyle(color)
+            HStack(spacing: 12) {
+                stepperBox("KG", value: $model.exercises[e].sets[s].weight, step: ex.increment, decimals: true)
+                stepperBox("WDH", value: Binding(get: { Double(model.exercises[e].sets[s].reps) },
+                                                 set: { model.exercises[e].sets[s].reps = max(0, Int($0.rounded())) }),
+                           step: 1, decimals: false)
+            }
+        }
+        .padding(16)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(color.opacity(0.7), lineWidth: 1.5))
+    }
+
+    private func stepperBox(_ label: String, value: Binding<Double>, step: Double, decimals: Bool) -> some View {
+        VStack(spacing: 6) {
+            Text(label).font(.app(11, .bold)).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                roundButton("minus") { value.wrappedValue = max(0, value.wrappedValue - step) }
+                TextField("0", value: value, format: .number.precision(.fractionLength(0...(decimals ? 2 : 0))))
+                    .keyboardType(decimals ? .decimalPad : .numberPad)
+                    .multilineTextAlignment(.center)
+                    .font(.app(30, .heavy, italic: true))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.6)
+                roundButton("plus") { value.wrappedValue += step }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func roundButton(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 14, weight: .black))
+                .frame(width: 36, height: 36)
+                .background(Color.primary.opacity(0.08), in: Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func setRow(_ e: Int, _ s: Int, _ set: DraftSet) -> some View {
+        let isCurrent = model.currentExercise == e && model.currentSet == s
+        let label: String = set.type == .normal
+            ? "\(model.exercises[e].sets.prefix(s + 1).filter { $0.type == .normal }.count)"
+            : set.type.short
+        return HStack(spacing: 12) {
+            ZStack {
+                Circle().fill(set.done ? color : (isCurrent ? color.opacity(0.18) : Color.primary.opacity(0.07)))
+                if set.done {
+                    Image(systemName: "checkmark").font(.system(size: 12, weight: .black)).foregroundStyle(onColor)
+                } else {
+                    Text(label).font(.app(13, .bold)).foregroundStyle(isCurrent ? color : .secondary)
+                }
+            }
+            .frame(width: 30, height: 30)
+            Text(set.weight > 0 ? "\(Fmt.weight(set.weight)) kg × \(set.reps)" : "– kg × \(set.reps)")
+                .font(.app(16, set.done || isCurrent ? .bold : .regular))
+                .foregroundStyle(set.done || isCurrent ? .primary : .secondary)
+            if let r = set.rir { Text(r == 0 ? "Versagen" : "\(r) im Tank").font(.app(12)).foregroundStyle(.secondary) }
+            Spacer()
+            if isCurrent { Text("JETZT").font(.app(10, .bold)).tracking(1).foregroundStyle(color) }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .contentShape(Rectangle())
+        .onTapGesture { model.currentExercise = e; model.currentSet = s }
         .contextMenu {
-            Button(role: .destructive) { model.removeSet(exercise: e, set: s) } label: { Label("Satz löschen", systemImage: "trash") }
-            Menu("Wie schwer? (optional)") {
+            if set.done {
+                Button { model.uncomplete(exercise: e, set: s) } label: { Label("Als offen markieren", systemImage: "arrow.uturn.backward") }
+            }
+            Menu("Wie schwer war es? (optional)") {
                 ForEach(0..<5) { r in
                     Button(r == 0 ? "Bis zum Versagen" : "Noch \(r) Wdh. möglich") { model.exercises[e].sets[s].rir = r }
                 }
             }
+            Button(role: .destructive) { model.removeSet(exercise: e, set: s) } label: { Label("Satz löschen", systemImage: "trash") }
         }
     }
 
-    @ViewBuilder private var restBar: some View {
-        if let end = model.restEnd {
-            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                let left = end.timeIntervalSince(ctx.date)
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("PAUSE").font(.app(11, .bold)).tracking(1)
-                        Text(left > 0 ? Fmt.duration(left) : "Los geht's!").font(.app(26, .heavy, italic: true)).monospacedDigit()
-                    }
-                    Spacer()
-                    Button("+30 s") { model.addRest(30) }.buttonStyle(OutlineButtonStyle())
-                    Button("Weiter") { model.skipRest() }.buttonStyle(AccentButtonStyle(compact: true))
+    // MARK: Unten
+
+    private var bottomBar: some View {
+        let e = model.currentExercise
+        let current = model.currentDraftSet
+        return VStack(spacing: 10) {
+            if model.isFinished {
+                Button { finish() } label: { Label("Training beenden", systemImage: "flag.checkered") }
+                    .buttonStyle(AccentButtonStyle())
+            } else if let set = current, !set.done {
+                Button {
+                    hideKeyboard()
+                    model.complete(exercise: e, set: model.currentSet)
+                } label: {
+                    Label("Satz fertig", systemImage: "checkmark")
+                        .font(.app(18, .bold))
+                        .foregroundStyle(onColor)
+                        .frame(maxWidth: .infinity).padding(.vertical, 17)
+                        .background(color, in: Capsule())
                 }
-                .foregroundStyle(.white)
-                .tint(.white)
-                .padding(16)
-                .background(.black, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .padding(.horizontal, 12)
-                .onChange(of: left <= 0) { _, over in
-                    if over && !restAlerted {
-                        restAlerted = true
-                        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-                    }
-                }
+                .buttonStyle(.plain)
+            } else {
+                Button { model.moveToNextOpen() } label: { Label("Zum nächsten offenen Satz", systemImage: "arrow.right") }
+                    .buttonStyle(AccentButtonStyle())
             }
+            HStack {
+                Button { model.jump(toExercise: max(0, e - 1)) } label: { Label("Zurück", systemImage: "chevron.left") }
+                    .disabled(e == 0).opacity(e == 0 ? 0.3 : 1)
+                Spacer()
+                Button { model.jump(toExercise: min(model.exercises.count - 1, e + 1)) } label: {
+                    HStack(spacing: 4) {
+                        Text(model.nextExerciseName.map { "Nächste: \($0)" } ?? "Nächste")
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                    }
+                }
+                .disabled(e >= model.exercises.count - 1).opacity(e >= model.exercises.count - 1 ? 0.3 : 1)
+            }
+            .font(.app(14, .bold))
+            .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background(.ultraThinMaterial)
+    }
+
+    private func finish() {
+        let log = model.makeLog(end: Date(), avgHR: nil, maxHR: nil, energy: nil, source: "phone")
+        if log.exercises.isEmpty { dismiss(); return }
+        store.addLog(log)
+        withAnimation { finished = log }
     }
 
     private func hideKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
+// MARK: - Pause (Vollbild)
+
+struct RestOverlay: View {
+    @ObservedObject var model: WorkoutSessionModel
+    let color: Color
+    let onColor: Color
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.94).ignoresSafeArea()
+            RadialGradient(colors: [color.opacity(0.35), .clear], center: .top, startRadius: 20, endRadius: 520)
+                .ignoresSafeArea()
+            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+                let left = max(0, (model.restEnd ?? ctx.date).timeIntervalSince(ctx.date))
+                let progress = model.restTotal > 0 ? left / Double(model.restTotal) : 0
+                VStack(spacing: 26) {
+                    Spacer()
+                    Text(left > 0 ? "PAUSE" : "LOS GEHT'S")
+                        .font(.app(15, .bold)).tracking(3).foregroundStyle(.white.opacity(0.7))
+                    ZStack {
+                        Circle().stroke(Color.white.opacity(0.1), lineWidth: 14)
+                        Circle().trim(from: 0, to: progress)
+                            .stroke(color, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(.linear(duration: 0.25), value: progress)
+                        Text(Fmt.duration(left))
+                            .font(.app(68, .heavy, italic: true)).monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 250, height: 250)
+                    HStack(spacing: 14) {
+                        pill("−15 s") { model.addRest(-15) }
+                        pill("+15 s") { model.addRest(15) }
+                    }
+                    if let ex = model.current, let set = model.currentDraftSet {
+                        HStack(spacing: 12) {
+                            ExerciseThumb(exerciseId: ex.exerciseId, size: 52)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("ALS NÄCHSTES").font(.app(11, .bold)).tracking(1.2).foregroundStyle(.white.opacity(0.6))
+                                Text(ex.name).font(.app(16, .bold)).foregroundStyle(.white).lineLimit(1)
+                                Text(set.weight > 0 ? "\(Fmt.weight(set.weight)) kg × \(set.reps)" : "\(set.reps) Wdh")
+                                    .font(.app(14)).foregroundStyle(.white.opacity(0.75))
+                            }
+                            Spacer()
+                        }
+                        .padding(14)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(.horizontal, 24)
+                    }
+                    Spacer()
+                    Button { model.skipRest() } label: {
+                        Text(left > 0 ? "Pause überspringen" : "Weiter")
+                            .font(.app(17, .bold)).foregroundStyle(onColor)
+                            .frame(maxWidth: .infinity).padding(.vertical, 17)
+                            .background(color, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 20)
+                }
+            }
+        }
+        .task(id: model.restEnd) {
+            // Am Ende vibrieren und die Pause automatisch schliessen.
+            guard let end = model.restEnd else { return }
+            let wait = end.timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard !Task.isCancelled, model.restEnd == end else { return }
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled, model.restEnd == end else { return }
+            model.skipRest()
+        }
+    }
+
+    private func pill(_ text: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).font(.app(15, .bold)).foregroundStyle(.white)
+                .padding(.horizontal, 20).padding(.vertical, 11)
+                .background(Color.white.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Übersicht
+
+struct WorkoutOverviewSheet: View {
+    @ObservedObject var model: WorkoutSessionModel
+    @Environment(\.dismiss) private var dismiss
+    let color: Color
+    var onFinish: () -> Void
+    var onDiscard: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 0) {
+                        stat("\(model.doneSets)/\(model.totalSets)", "Sätze")
+                        TimelineView(.periodic(from: model.start, by: 1)) { ctx in
+                            stat(Fmt.duration(ctx.date.timeIntervalSince(model.start)), "Dauer")
+                        }
+                        stat(Fmt.number(model.exercises.flatMap(\.sets).filter { $0.done && $0.type != .warmup }
+                            .reduce(0) { $0 + $1.weight * Double($1.reps) }), "kg bewegt")
+                    }
+                    .padding(16).cardStyle()
+
+                    ForEach(Array(model.exercises.enumerated()), id: \.element.id) { i, ex in
+                        let done = ex.sets.filter(\.done).count
+                        Button {
+                            model.jump(toExercise: i)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 12) {
+                                ExerciseThumb(exerciseId: ex.exerciseId, size: 48)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(ex.name).font(.app(16, .bold)).lineLimit(1)
+                                    Text("\(done)/\(ex.sets.count) Sätze").font(.app(13)).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if done == ex.sets.count {
+                                    Image(systemName: "checkmark.circle.fill").font(.system(size: 22)).foregroundStyle(color)
+                                } else if i == model.currentExercise {
+                                    Text("JETZT").font(.app(11, .bold)).tracking(1).foregroundStyle(color)
+                                }
+                            }
+                            .padding(12)
+                            .cardStyle(radius: 18)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button("Training beenden und speichern", action: onFinish)
+                        .buttonStyle(AccentButtonStyle())
+                        .padding(.top, 6)
+                    Button("Abbrechen ohne Speichern", role: .destructive, action: onDiscard)
+                        .font(.app(15)).frame(maxWidth: .infinity)
+                }
+                .padding(20)
+            }
+            .screenBackground()
+            .navigationTitle("Heutiges Training")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+        }
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.app(20, .heavy, italic: true)).monospacedDigit()
+            Text(label).font(.app(12)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Abschluss
+
+struct WorkoutSummaryView: View {
+    let log: WorkoutLog
+    let color: Color
+    var onDone: () -> Void
+
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [color.opacity(0.35), .clear], center: .top, startRadius: 10, endRadius: 500)
+                .ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 18) {
+                Spacer()
+                Image(systemName: "trophy.fill").font(.system(size: 44)).foregroundStyle(color)
+                HeadlineText(text: "Stark gemacht!", size: 40)
+                Text(log.planName).font(.app(17, .bold)).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    tile(Fmt.duration(log.duration), "Dauer")
+                    tile("\(log.workSetCount)", "Sätze")
+                    tile(Fmt.number(log.volume), "kg bewegt")
+                }
+                Text("Beim nächsten Mal schlägt FORGE dir passende Gewichte vor.")
+                    .font(.app(14)).foregroundStyle(.secondary)
+                Spacer()
+                Button("Fertig", action: onDone).buttonStyle(AccentButtonStyle())
+            }
+            .padding(24)
+        }
+    }
+
+    private func tile(_ v: String, _ l: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(v).font(.app(22, .heavy, italic: true)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text(l).font(.app(12)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .cardStyle(radius: 18)
     }
 }

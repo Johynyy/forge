@@ -37,9 +37,18 @@ enum ExerciseMedia {
 
     static func hasImages(_ exerciseId: String) -> Bool { map[exerciseId] != nil }
 
+    private static var cache: [String: [UIImage]] = [:]
+
     static func frames(_ exerciseId: String) -> [UIImage] {
         guard let base = map[exerciseId] else { return [] }
-        return (0...1).compactMap { i in
+        if let cached = cache[base] { return cached }
+        let loaded = loadFrames(base)
+        cache[base] = loaded
+        return loaded
+    }
+
+    private static func loadFrames(_ base: String) -> [UIImage] {
+        (0...1).compactMap { i in
             let name = "ex_\(base)_\(i)"
             if let url = Bundle.main.url(forResource: name, withExtension: "jpg")
                 ?? Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "ExerciseImages"),
@@ -53,7 +62,15 @@ enum ExerciseMedia {
 struct ExerciseAnimationView: View {
     let exerciseId: String
     var cornerRadius: CGFloat = 18
-    @State private var frames: [UIImage] = []
+    /// Bilder werden direkt beim Erstellen geladen. (Früher erst in onAppear – das feuerte
+    /// bei einer leeren Ansicht nie, darum waren die Animationen unsichtbar.)
+    private let frames: [UIImage]
+
+    init(exerciseId: String, cornerRadius: CGFloat = 18) {
+        self.exerciseId = exerciseId
+        self.cornerRadius = cornerRadius
+        self.frames = ExerciseMedia.frames(exerciseId)
+    }
 
     var body: some View {
         Group {
@@ -78,6 +95,33 @@ struct ExerciseAnimationView: View {
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             }
         }
-        .onAppear { if frames.isEmpty { frames = ExerciseMedia.frames(exerciseId) } }
+    }
+}
+
+/// Kleines Vorschaubild (Startposition) für Listen.
+struct ExerciseThumb: View {
+    let exerciseId: String
+    var size: CGFloat = 56
+    private let image: UIImage?
+
+    init(exerciseId: String, size: CGFloat = 56) {
+        self.exerciseId = exerciseId
+        self.size = size
+        self.image = ExerciseMedia.frames(exerciseId).first
+    }
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "dumbbell.fill").font(.system(size: size * 0.32, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.primary.opacity(0.07))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
     }
 }

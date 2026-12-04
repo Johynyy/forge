@@ -26,28 +26,8 @@ struct CameraPicker: UIViewControllerRepresentable {
     }
 }
 
-enum FoodInputMode: String, CaseIterable, Identifiable {
-    case photo, text, both
-    var id: String { rawValue }
-    var name: String {
-        switch self {
-        case .photo: return "Foto"
-        case .text: return "Text"
-        case .both: return "Foto + Text"
-        }
-    }
-    var icon: String {
-        switch self {
-        case .photo: return "camera.fill"
-        case .text: return "text.alignleft"
-        case .both: return "camera.badge.ellipsis"
-        }
-    }
-    var needsPhoto: Bool { self != .text }
-    var needsText: Bool { self != .photo }
-}
-
-/// Essen eintragen: Foto, Text oder beides → KI schätzt → du prüfst → speichern.
+/// Essen eintragen: Foto und/oder Text → KI schätzt → Portion anpassen → speichern.
+/// Oder eine frühere Mahlzeit mit einem Tipp wieder eintragen.
 struct AddFoodView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -57,7 +37,6 @@ struct AddFoodView: View {
     /// Zum Bearbeiten eines bestehenden Eintrags.
     var existing: FoodEntry? = nil
 
-    @State private var mode: FoodInputMode = .photo
     @State private var image: UIImage?
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
@@ -66,21 +45,28 @@ struct AddFoodView: View {
     @State private var errorText: String?
     @State private var title = ""
     @State private var items: [FoodItem] = []
+    /// Ergebnis der KI bei Portion 1×, damit die Portionsknöpfe immer vom Original aus rechnen.
+    @State private var baseItems: [FoodItem] = []
+    @State private var portion: Double = 1
     @State private var confidence: String?
     @State private var note: String?
     @State private var keyInput = ""
     @State private var hasKey = false
+    @State private var showDetails = false
 
-    private var canAnalyze: Bool {
-        (!mode.needsPhoto || image != nil) && (!mode.needsText || !text.trimmingCharacters(in: .whitespaces).isEmpty)
+    private var canAnalyze: Bool { image != nil || !text.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// Die letzten verschiedenen Mahlzeiten (für «Zuletzt gegessen»).
+    private var recent: [FoodEntry] {
+        var seen = Set<String>()
+        return store.foods.sorted { $0.date > $1.date }.filter { seen.insert($0.title.lowercased()).inserted }.prefix(8).map { $0 }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 18) {
                     mealPicker
-
                     if items.isEmpty && existing == nil {
                         inputSection
                     } else {
@@ -106,28 +92,29 @@ struct AddFoodView: View {
                 guard let item else { return }
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
-                        await MainActor.run { image = img }
+                        await MainActor.run { image = img; pickerItem = nil }
                     }
                 }
             }
             .onAppear {
                 hasKey = AIService.hasKey(store.settings)
                 if let e = existing {
-                    title = e.title; items = e.items; confidence = e.confidence; note = e.note
+                    title = e.title; items = e.items; baseItems = e.items
+                    confidence = e.confidence; note = e.note
                     image = FoodPhotos.load(e.photo)
                 }
             }
         }
     }
 
-    // MARK: Teile
+    // MARK: Mahlzeit
 
     private var mealPicker: some View {
         HStack(spacing: 8) {
             ForEach(MealType.allCases) { m in
                 Button { meal = m } label: {
                     VStack(spacing: 4) {
-                        Image(systemName: m.icon).font(.system(size: 16, weight: .bold))
+                        Image(systemName: m.icon).font(.system(size: 15, weight: .bold))
                         Text(m == .fruehstueck ? "Früh" : m == .mittag ? "Mittag" : m == .abend ? "Abend" : "Snack")
                             .font(.app(12, .bold))
                     }
@@ -141,59 +128,64 @@ struct AddFoodView: View {
         }
     }
 
+    // MARK: Eingabe
+
     @ViewBuilder private var inputSection: some View {
-        if !hasKey {
-            if store.settings.aiProvider == "claude" {
-                Card {
-                    Label("Claude-Schlüssel fehlt", systemImage: "key.fill").font(.app(16, .bold))
-                    Text("Trag deinen Claude-API-Schlüssel unter Profil → Ernährung & KI ein, oder wechsle dort zu Gemini (gratis).")
-                        .font(.app(13)).foregroundStyle(.secondary)
-                }
-            } else {
-                keyCard
-            }
-        }
-
-        Picker("", selection: $mode) {
-            ForEach(FoodInputMode.allCases) { Label($0.name, systemImage: $0.icon).tag($0) }
-        }
-        .pickerStyle(.segmented)
-
-        if mode.needsPhoto {
-            if let image {
-                Image(uiImage: image)
-                    .resizable().scaledToFill()
-                    .frame(maxWidth: .infinity).frame(height: 260)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(alignment: .topTrailing) {
-                        Button { self.image = nil } label: {
-                            Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white).frame(width: 30, height: 30).background(.black.opacity(0.6), in: Circle())
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(text: "Zuletzt gegessen", trailing: "1 Tipp")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(recent) { e in
+                            Button { useRecent(e) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(e.title).font(.app(14, .bold)).lineLimit(1)
+                                    Text("\(Fmt.number(e.macros.kcal)) kcal").font(.app(12)).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: 170, alignment: .leading)
+                                .padding(.horizontal, 14).padding(.vertical, 10)
+                                .cardStyle(radius: 14)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .padding(10)
                     }
-            } else {
-                HStack(spacing: 12) {
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button { showCamera = true } label: { bigTile("camera.fill", "Foto machen") }.buttonStyle(.plain)
-                    }
-                    PhotosPicker(selection: $pickerItem, matching: .images) { bigTile("photo.on.rectangle", "Aus Galerie") }
-                        .buttonStyle(.plain)
                 }
             }
         }
 
-        if mode.needsText {
-            VStack(alignment: .leading, spacing: 6) {
-                TextField(mode == .text ? "z. B. 3 Eier, 2 Scheiben Brot mit Butter, 1 Glas Milch" : "z. B. grosse Portion, mit Olivenöl gekocht",
-                          text: $text, axis: .vertical)
-                    .lineLimit(3...6)
-                    .font(.app(16))
-                    .padding(14)
-                    .cardStyle(radius: 16)
-                Text("Je genauer die Mengen, desto genauer die Schätzung.").font(.app(12)).foregroundStyle(.secondary)
+        if !hasKey { keySetup }
+
+        // Foto
+        if let image {
+            Image(uiImage: image)
+                .resizable().scaledToFill()
+                .frame(maxWidth: .infinity).frame(height: 240)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    Button { self.image = nil } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white).frame(width: 32, height: 32).background(.black.opacity(0.6), in: Circle())
+                    }
+                    .padding(10)
+                }
+        } else {
+            HStack(spacing: 12) {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button { showCamera = true } label: { bigTile("camera.fill", "Foto machen") }.buttonStyle(.plain)
+                }
+                PhotosPicker(selection: $pickerItem, matching: .images) { bigTile("photo.on.rectangle", "Galerie") }
+                    .buttonStyle(.plain)
             }
         }
+
+        // Text (immer optional)
+        TextField(image == nil ? "Oder beschreiben: z. B. 2 Eier, 2 Scheiben Brot mit Butter"
+                               : "Optional ergänzen: z. B. grosse Portion, mit Öl gebraten",
+                  text: $text, axis: .vertical)
+            .lineLimit(2...5)
+            .font(.app(16))
+            .padding(14)
+            .cardStyle(radius: 16)
 
         if let errorText {
             Label(errorText, systemImage: "exclamationmark.triangle.fill")
@@ -203,80 +195,123 @@ struct AddFoodView: View {
         Button { analyze() } label: {
             HStack(spacing: 8) {
                 if loading { ProgressView().tint(Theme.onAccent) } else { Image(systemName: "sparkles") }
-                Text(loading ? "\(AIService.name(store.settings)) schätzt …" : "Mit KI schätzen")
+                Text(loading ? "\(AIService.name(store.settings)) rechnet …" : "Kalorien schätzen")
             }
         }
         .buttonStyle(AccentButtonStyle())
         .disabled(!canAnalyze || loading || !hasKey)
-        .opacity(!canAnalyze || !hasKey ? 0.5 : 1)
+        .opacity(!canAnalyze || !hasKey ? 0.45 : 1)
 
-        Button("Ohne KI manuell eintragen") {
+        Button("Ohne KI selbst eintragen") {
             title = text.isEmpty ? "Mahlzeit" : text
             items = [FoodItem(name: text.isEmpty ? "Lebensmittel" : text, grams: nil, macros: .zero)]
+            baseItems = items
+            showDetails = true
         }
         .font(.app(14, .bold))
+        .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
     }
 
-    private var keyCard: some View {
-        Card {
-            Label("Gemini einrichten (einmalig)", systemImage: "key.fill").font(.app(16, .bold))
-            Text("1. Öffne aistudio.google.com/apikey und melde dich mit deinem Google-Konto an.\n2. «Create API key» tippen und den Schlüssel kopieren.\n3. Hier einfügen. Er wird nur sicher auf diesem iPhone gespeichert.")
-                .font(.app(13)).foregroundStyle(.secondary)
-            Link("Google AI Studio öffnen", destination: URL(string: "https://aistudio.google.com/apikey")!)
-                .font(.app(14, .bold))
-            SecureField("API-Schlüssel einfügen", text: $keyInput)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .padding(12).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            Button("Speichern") {
-                GeminiClient.shared.apiKey = keyInput
-                keyInput = ""
-                hasKey = GeminiClient.shared.hasKey
+    @ViewBuilder private var keySetup: some View {
+        if store.settings.aiProvider == "claude" {
+            Card {
+                Label("Claude-Schlüssel fehlt", systemImage: "key.fill").font(.app(15, .bold))
+                Text("Unter Profil → Ernährung & KI eintragen, oder dort auf Gemini (gratis) wechseln.")
+                    .font(.app(13)).foregroundStyle(.secondary)
             }
-            .buttonStyle(AccentButtonStyle(compact: true))
-            .disabled(keyInput.trimmingCharacters(in: .whitespaces).count < 20)
+        } else {
+            Card {
+                Label("Einmalig: Gemini-Schlüssel (gratis)", systemImage: "key.fill").font(.app(15, .bold))
+                Link("1. Schlüssel bei Google holen ›", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                    .font(.app(14, .bold))
+                HStack {
+                    SecureField("2. Hier einfügen", text: $keyInput)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .padding(12).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                    Button("OK") {
+                        GeminiClient.shared.apiKey = keyInput
+                        keyInput = ""
+                        hasKey = AIService.hasKey(store.settings)
+                    }
+                    .buttonStyle(AccentButtonStyle(compact: true))
+                    .disabled(keyInput.trimmingCharacters(in: .whitespaces).count < 20)
+                }
+            }
         }
     }
 
+    // MARK: Ergebnis
+
     @ViewBuilder private var resultSection: some View {
-        if let image {
-            Image(uiImage: image).resizable().scaledToFill()
-                .frame(maxWidth: .infinity).frame(height: 180)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
         let total = items.reduce(Macros.zero) { $0 + $1.macros }
-        Card {
-            TextField("Name der Mahlzeit", text: $title).font(.app(20, .heavy, italic: true))
-            HStack(alignment: .firstTextBaseline) {
-                BigNumber(value: Fmt.number(total.kcal), unit: "kcal", size: 36)
-                Spacer()
-                if let c = confidence {
-                    Chip(text: "Sicherheit: \(c)", filled: c == "hoch")
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: 84, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField("Name der Mahlzeit", text: $title, axis: .vertical)
+                        .font(.app(19, .heavy, italic: true))
+                    if let c = confidence {
+                        Text("Sicherheit: \(c)").font(.app(12, .bold))
+                            .foregroundStyle(c == "hoch" ? Theme.accent : (c == "tief" ? Theme.protein : .secondary))
+                    }
                 }
             }
-            HStack(spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(Fmt.number(total.kcal)).font(.app(52, .heavy, italic: true)).monospacedDigit()
+                Text("kcal").font(.app(16, .bold)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
                 macroPill("Eiweiss", total.protein, Theme.protein)
                 macroPill("Kohlenh.", total.carbs, Theme.carbs)
                 macroPill("Fett", total.fat, Theme.fat)
             }
-            if let note, !note.isEmpty {
-                Text(note).font(.app(13)).foregroundStyle(.secondary)
+        }
+        .padding(18)
+        .background(GlowBackground(color: Theme.accent))
+
+        // Portion: statt Zahlen korrigieren einfach die Menge wählen.
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Portion")
+            HStack(spacing: 8) {
+                ForEach([0.5, 0.75, 1.0, 1.5, 2.0], id: \.self) { f in
+                    Button { setPortion(f) } label: {
+                        Text(f == 1 ? "1×" : f == 0.5 ? "½" : f == 0.75 ? "¾" : f == 1.5 ? "1½" : "2×")
+                            .font(.app(16, .bold))
+                            .foregroundStyle(portion == f ? Theme.onAccent : .primary)
+                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .background(portion == f ? Theme.accent : Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
 
-        SectionTitle(text: "Lebensmittel", trailing: "antippen zum Anpassen")
-        ForEach($items) { $item in
-            FoodItemEditor(item: $item) { items.removeAll { $0.id == item.id } }
+        if let note, !note.isEmpty {
+            Text(note).font(.app(13)).foregroundStyle(.secondary)
         }
-        Button {
-            items.append(FoodItem(name: "", grams: nil, macros: .zero))
-        } label: { Label("Lebensmittel hinzufügen", systemImage: "plus") }
-            .buttonStyle(OutlineButtonStyle())
-
-        Text("KI-Schätzungen liegen oft 20–30 % daneben. Passe Mengen an, wenn du sie kennst.")
-            .font(.app(12)).foregroundStyle(.secondary)
 
         Button("Sichern") { save() }.buttonStyle(AccentButtonStyle())
+
+        DisclosureGroup(isExpanded: $showDetails) {
+            VStack(spacing: 10) {
+                ForEach($items) { $item in
+                    FoodItemEditor(item: $item) { items.removeAll { $0.id == item.id }; baseItems = items; portion = 1 }
+                }
+                Button {
+                    items.append(FoodItem(name: "", grams: nil, macros: .zero)); baseItems = items; portion = 1
+                } label: { Label("Lebensmittel hinzufügen", systemImage: "plus") }
+                    .buttonStyle(OutlineButtonStyle())
+            }
+            .padding(.top, 8)
+        } label: {
+            Text("Einzelne Lebensmittel (\(items.count)) anpassen").font(.app(15, .bold))
+        }
+        .tint(.primary)
 
         if let existing {
             Button("Eintrag löschen", role: .destructive) { store.deleteFood(existing); dismiss() }
@@ -287,11 +322,11 @@ struct AddFoodView: View {
     private func bigTile(_ icon: String, _ label: String) -> some View {
         VStack(spacing: 10) {
             Image(systemName: icon).font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 56, height: 56).background(Theme.accent, in: Circle())
+                .frame(width: 58, height: 58).background(Theme.accent, in: Circle())
             Text(label).font(.app(15, .bold))
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 26)
+        .padding(.vertical, 28)
         .cardStyle()
     }
 
@@ -301,29 +336,52 @@ struct AddFoodView: View {
                 Circle().fill(color).frame(width: 8, height: 8)
                 Text(label).font(.app(12)).foregroundStyle(.secondary)
             }
-            Text("\(Int(value.rounded())) g").font(.app(16, .bold))
+            Text("\(Int(value.rounded())) g").font(.app(17, .bold))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Aktionen
 
+    private func setPortion(_ f: Double) {
+        portion = f
+        items = baseItems.map { b in
+            var i = b
+            i.grams = b.grams.map { $0 * f }
+            i.macros = Macros(kcal: b.macros.kcal * f, protein: b.macros.protein * f, carbs: b.macros.carbs * f, fat: b.macros.fat * f)
+            return i
+        }
+    }
+
+    private func useRecent(_ e: FoodEntry) {
+        title = e.title
+        items = e.items.map { var i = $0; i.id = UUID(); return i }
+        baseItems = items
+        portion = 1
+        confidence = nil
+        note = "Wie beim letzten Mal. Passe die Portion an, falls nötig."
+    }
+
     private func analyze() {
         errorText = nil
         loading = true
-        let img = mode.needsPhoto ? image : nil
-        let t = mode.needsText ? text : ""
+        let img = image
+        let t = text
         let m = meal
+        let settings = store.settings
         Task {
             do {
-                let r = try await AIService.analyzeFood(image: img, text: t, meal: m, settings: store.settings)
+                let r = try await AIService.analyzeFood(image: img, text: t, meal: m, settings: settings)
                 await MainActor.run {
                     title = r.title
                     items = r.items.map { FoodItem(name: $0.name, grams: $0.grams,
                                                    macros: Macros(kcal: $0.kcal, protein: $0.protein, carbs: $0.carbs, fat: $0.fat)) }
+                    baseItems = items
+                    portion = 1
                     confidence = r.confidence
                     note = r.note
                     loading = false
+                    if items.isEmpty { errorText = "Nichts erkannt. Beschreib das Essen kurz im Textfeld." }
                 }
             } catch {
                 await MainActor.run {

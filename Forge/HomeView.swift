@@ -71,16 +71,6 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
 
-                    SectionTitle(text: "Alle Pläne", trailing: "Uhr oder Handy")
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
-                            ForEach(Array(store.plans.enumerated()), id: \.element.id) { i, plan in
-                                Button { activePlan = plan } label: { planCard(plan, index: i) }
-                                    .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
                     if let last = store.sortedLogs.first {
                         SectionTitle(text: "Letztes Training")
                         NavigationLink { WorkoutDetailView(log: last) } label: {
@@ -116,7 +106,13 @@ struct HomeView: View {
             }
             .screenBackground()
             .refreshable { health.refresh() }
-            .onAppear { health.refresh() }
+            .onAppear {
+                health.refresh()
+                // Nur für automatische Screenshots im Simulator.
+                if DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoWorkout") && activePlan == nil {
+                    activePlan = store.nextPlan
+                }
+            }
             .fullScreenCover(item: $activePlan) { plan in
                 PhoneWorkoutView(plan: plan, custom: store.customExercises, lastSets: store.lastSets)
             }

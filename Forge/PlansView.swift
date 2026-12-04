@@ -99,7 +99,6 @@ struct PlansView: View {
 
     private func planRow(_ plan: WorkoutPlan, index i: Int) -> some View {
         let sets = plan.exercises.reduce(0) { $0 + $1.sets }
-        let regions = Set(plan.exercises.compactMap { store.exercise($0.exerciseId)?.primary.first?.region })
         let isNext = store.nextPlan?.id == plan.id
         return HStack(spacing: 14) {
             Text(badge(plan.name))
@@ -108,18 +107,14 @@ struct PlansView: View {
                 .frame(width: 54, height: 54)
                 .background(PlanPalette.color(i), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(plan.name).font(.app(18, .bold)).lineLimit(1)
-                    if isNext {
-                        Text("ALS NÄCHSTES").font(.app(10, .bold)).tracking(0.8)
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .foregroundStyle(PlanPalette.onColor(i))
-                            .background(PlanPalette.color(i), in: Capsule())
-                    }
+                if isNext {
+                    Text("ALS NÄCHSTES").font(.app(10, .bold)).tracking(0.8)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .foregroundStyle(PlanPalette.onColor(i))
+                        .background(PlanPalette.color(i), in: Capsule())
                 }
-                Text("\(plan.exercises.count) Übungen · \(sets) Sätze").font(.app(13, .bold)).foregroundStyle(.secondary)
-                Text(MuscleRegion.allCases.filter { regions.contains($0) }.map(\.name).joined(separator: " · "))
-                    .font(.app(12)).foregroundStyle(.secondary).lineLimit(1)
+                Text(plan.name).font(.app(18, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text("\(plan.exercises.count) Übungen · \(sets) Sätze").font(.app(13)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").foregroundStyle(.secondary)
@@ -161,7 +156,7 @@ struct PlanDetailView: View {
                         .foregroundStyle(PlanPalette.onColor(ci))
                         .padding(20)
                         .background(PlanPalette.color(ci), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        Text("Auf der Uhr: FORGE öffnen → Plan antippen.")
+                        Text("Übung antippen für Ausführung und Muskeln. Auf der Uhr: FORGE → Plan antippen.")
                             .font(.app(13)).foregroundStyle(.secondary)
 
                         ForEach(Array(plan.exercises.enumerated()), id: \.element.id) { i, pe in
@@ -169,12 +164,21 @@ struct PlanDetailView: View {
                             let suggestion = Progression.suggest(planExercise: pe, exercise: ex, lastSets: store.lastSets[pe.exerciseId])
                             Button { info = ex } label: {
                                 Card {
-                                    HStack(alignment: .top) {
-                                        Text("\(i + 1)").font(.app(22, .heavy, italic: true)).foregroundStyle(.secondary).frame(width: 30, alignment: .leading)
+                                    HStack(alignment: .top, spacing: 12) {
+                                        ZStack(alignment: .bottomTrailing) {
+                                            ExerciseThumb(exerciseId: pe.exerciseId, size: 60)
+                                            Text("\(i + 1)").font(.app(12, .heavy, italic: true))
+                                                .foregroundStyle(.white).frame(width: 22, height: 22)
+                                                .background(.black.opacity(0.7), in: Circle()).offset(x: 4, y: 4)
+                                        }
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(ex?.name ?? pe.exerciseId).font(.app(17, .bold)).multilineTextAlignment(.leading)
                                             Text("\(pe.warmupSets > 0 ? "\(pe.warmupSets) Aufw. + " : "")\(pe.sets) × \(pe.repMin)–\(pe.repMax) Wdh · Pause \(Fmt.duration(TimeInterval(pe.restSeconds)))")
                                                 .font(.app(13)).foregroundStyle(.secondary)
+                                            if ExerciseMedia.hasImages(pe.exerciseId) {
+                                                Label("Ausführung ansehen", systemImage: "play.circle.fill")
+                                                    .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
+                                            }
                                             if let s = suggestion {
                                                 HStack(spacing: 6) {
                                                     Chip(text: "\(Fmt.weight(s.weight)) kg × \(s.reps)", filled: s.increased)
