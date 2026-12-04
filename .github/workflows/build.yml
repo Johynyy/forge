@@ -106,6 +106,34 @@ jobs:
           done
           ls -la shots
 
+      - name: Absturzprotokolle ausgeben
+        if: always()
+        run: |
+          BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" dd/Build/Products/Debug-iphonesimulator/Forge.app/Info.plist)
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch --console-pty "$UDID" "$BID" -demoData YES -startTab 1 > console.txt 2>&1 &
+          sleep 12
+          echo "=== Konsole"; tail -60 console.txt || true
+          echo "=== Crash-Reports"
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Forge* 2>/dev/null | head -2); do
+            echo "--- $f"; python3 - "$f" <<'PY'
+          import json, sys
+          raw = open(sys.argv[1]).read()
+          parts = raw.split("\n", 1)
+          try:
+              d = json.loads(parts[1])
+          except Exception:
+              print(raw[:4000]); sys.exit()
+          print(d.get("exception"), d.get("termination", {}).get("indicator"))
+          for t in d.get("threads", []):
+              if t.get("triggered"):
+                  imgs = d.get("usedImages", [])
+                  for fr in t.get("frames", [])[:30]:
+                      img = imgs[fr["imageIndex"]]["name"] if fr.get("imageIndex", -1) < len(imgs) else "?"
+                      print(img, fr.get("symbol", ""), fr.get("sourceFile", ""), fr.get("sourceLine", ""))
+          PY
+          done
+
       - name: Screenshots in Zweig ci-screenshots ablegen
         run: |
           cd shots

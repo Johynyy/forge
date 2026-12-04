@@ -101,12 +101,23 @@ final class AppStore: ObservableObject {
         return plans[(i + 1) % plans.count]
     }
 
-    var weekStart: Date { Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Calendar.current.startOfDay(for: Date()) }
+    /// Woche beginnt immer am Montag (unabhängig von der Region-Einstellung).
+    static var weekCalendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.firstWeekday = 2
+        c.minimumDaysInFirstWeek = 4
+        return c
+    }
+
+    var weekStart: Date {
+        let c = AppStore.weekCalendar
+        return c.dateInterval(of: .weekOfYear, for: Date())?.start ?? c.startOfDay(for: Date())
+    }
     var weekLogs: [WorkoutLog] { logs.filter { $0.start >= weekStart } }
 
     /// Für jeden Wochentag (Mo–So) die Plan-Farbindizes der Trainings an diesem Tag.
     var weekDays: [(date: Date, planIndices: [Int])] {
-        let cal = Calendar.current
+        let cal = AppStore.weekCalendar
         return (0..<7).map { offset in
             let day = cal.date(byAdding: .day, value: offset, to: weekStart) ?? weekStart
             let indices = logs.filter { cal.isDate($0.start, inSameDayAs: day) }.map { planIndex($0.planId) }
@@ -116,7 +127,7 @@ final class AppStore: ObservableObject {
 
     /// Anzahl Wochen am Stück mit mindestens einem Training (aktuelle Woche zählt, wenn schon trainiert).
     var streakWeeks: Int {
-        let cal = Calendar.current
+        let cal = AppStore.weekCalendar
         var count = 0
         var start = weekStart
         if !logs.contains(where: { $0.start >= start }) {

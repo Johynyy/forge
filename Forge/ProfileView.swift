@@ -38,8 +38,11 @@ struct ProfileView: View {
                                 .font(.app(14)).foregroundStyle(.secondary)
                         }
                         if weightPoints.count >= 2 {
+                            let ws = weightPoints.compactMap(\.weight)
+                            let lo = ((ws.min() ?? 0) - 1).rounded(.down)
+                            let hi = ((ws.max() ?? 1) + 1).rounded(.up)
                             Chart(weightPoints) { e in
-                                AreaMark(x: .value("Datum", e.date), y: .value("kg", e.weight ?? 0))
+                                AreaMark(x: .value("Datum", e.date), yStart: .value("kg", lo), yEnd: .value("kg", e.weight ?? lo))
                                     .interpolationMethod(.monotone)
                                     .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.35), Theme.accent.opacity(0)], startPoint: .top, endPoint: .bottom))
                                 LineMark(x: .value("Datum", e.date), y: .value("kg", e.weight ?? 0))
@@ -47,7 +50,7 @@ struct ProfileView: View {
                                     .foregroundStyle(Theme.accent)
                                     .lineStyle(StrokeStyle(lineWidth: 3))
                             }
-                            .chartYScale(domain: .automatic(includesZero: false))
+                            .chartYScale(domain: lo...hi)
                             .frame(height: 160)
                         }
                         Button { adding = true } label: { Label("Gewicht & Masse eintragen", systemImage: "plus") }
