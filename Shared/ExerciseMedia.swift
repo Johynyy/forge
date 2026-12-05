@@ -18,6 +18,8 @@ enum ExerciseMedia {
         "latziehen-einarmig": "One_Arm_Lat_Pulldown",
         "latziehen-eng-neutral": "V-Bar_Pulldown",
         "latziehen-maschine": "Wide-Grip_Lat_Pulldown",
+        "low-row-maschine": "Seated_Cable_Rows",
+        "seitheben-stehend-maschine": "Side_Lateral_Raise",
         "reverse-butterfly-maschine": "Reverse_Machine_Flyes",
         "rudermaschine-brust-gestuetzt": "Lying_T-Bar_Row",
         "rudern-sitzend-maschine": "Seated_Cable_Rows",
@@ -32,7 +34,9 @@ enum ExerciseMedia {
 
     /// Übungen, bei denen die Abbildung eine sehr ähnliche Variante zeigt.
     static let similarNote: [String: String] = [
-        "rudern-sitzend-maschine": "Abbildung zeigt die gleiche Bewegung am Kabelzug."
+        "rudern-sitzend-maschine": "Abbildung zeigt die gleiche Bewegung am Kabelzug.",
+        "low-row-maschine": "Abbildung zeigt die gleiche Zugbewegung am Kabelzug. An der Maschine: Brust ans Polster, Griffe tief Richtung Hüfte ziehen, Ellbogen nah am Körper.",
+        "seitheben-stehend-maschine": "Abbildung zeigt die gleiche Bewegung mit Kurzhanteln. An der Maschine: Höhe so einstellen, dass die Schultern auf Höhe der Drehachse sind."
     ]
 
     static func hasImages(_ exerciseId: String) -> Bool { map[exerciseId] != nil }

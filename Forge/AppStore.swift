@@ -18,6 +18,7 @@ struct AppSettings: Codable, Hashable {
     /// "gemini" (gratis) oder "claude" (eigener Schlüssel, kostenpflichtig).
     var aiProvider: String = "gemini"
     var claudeModel: String = "claude-opus-5-5"
+    var weeklyReport = true
 
     init() {}
 
@@ -37,6 +38,7 @@ struct AppSettings: Codable, Hashable {
         waterGoal = try c.decodeIfPresent(Int.self, forKey: .waterGoal) ?? d.waterGoal
         aiProvider = try c.decodeIfPresent(String.self, forKey: .aiProvider) ?? d.aiProvider
         claudeModel = try c.decodeIfPresent(String.self, forKey: .claudeModel) ?? d.claudeModel
+        weeklyReport = try c.decodeIfPresent(Bool.self, forKey: .weeklyReport) ?? d.weeklyReport
     }
 }
 
@@ -114,6 +116,7 @@ final class AppStore: ObservableObject {
             plans = SamplePlans.all
             seeded = true
         }
+        migratePlansToMachines()
         if DemoData.isEnabled {
             plans = SamplePlans.all
             logs = DemoData.logs(for: plans, custom: customExercises)
@@ -125,6 +128,24 @@ final class AppStore: ObservableObject {
         }
         loading = false
         if !DemoData.isEnabled { save() }
+    }
+
+    /// Einmalig: Seitheben (Kurzhantel) → Seitheben stehend (Maschine), Rudern sitzend → Low Row.
+    /// Verlauf bleibt erhalten, nur die Pläne werden angepasst.
+    private func migratePlansToMachines() {
+        let key = "migration-machines-v1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let swaps = ["seitheben-kurzhantel": "seitheben-stehend-maschine",
+                     "rudern-sitzend-maschine": "low-row-maschine"]
+        for p in plans.indices {
+            for e in plans[p].exercises.indices {
+                if let new = swaps[plans[p].exercises[e].exerciseId] {
+                    plans[p].exercises[e].exerciseId = new
+                    plans[p].exercises[e].increment = 2.5
+                }
+            }
+        }
+        UserDefaults.standard.set(true, forKey: key)
     }
 
     private func changed() {

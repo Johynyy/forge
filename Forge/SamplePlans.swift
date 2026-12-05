@@ -13,9 +13,9 @@ enum SamplePlans {
                 pe("Brustpresse (Maschine)", 3, 6, 10, rest: 150, warmup: 1),
                 pe("Latziehen (Maschine)", 3, 8, 12, rest: 120, warmup: 1),
                 pe("Beinpresse", 3, 8, 12, rest: 150, warmup: 1),
-                pe("Rudern sitzend (Maschine)", 2, 10, 12, rest: 120),
+                pe("Low Row (Maschine)", 2, 10, 12, rest: 120, inc: 2.5),
                 pe("Beinstrecker (Maschine)", 2, 12, 15, rest: 90),
-                pe("Seitheben (Kurzhantel)", 4, 12, 15, rest: 60),
+                pe("Seitheben stehend (Maschine)", 4, 12, 15, rest: 60, inc: 2.5),
                 pe("Kurzhantelcurls", 3, 8, 12, rest: 75),
                 pe("Trizepsdrücken am Kabel (Seil)", 3, 10, 15, rest: 75)
             ]),
@@ -25,7 +25,7 @@ enum SamplePlans {
                 pe("Schulterpresse (Maschine)", 3, 8, 12, rest: 120, warmup: 1),
                 pe("Beinbeuger sitzend", 3, 10, 15, rest: 90),
                 pe("Pullover-Maschine", 2, 12, 15, rest: 90),
-                pe("Seitheben (Kurzhantel)", 3, 12, 20, rest: 60),
+                pe("Seitheben stehend (Maschine)", 3, 12, 20, rest: 60, inc: 2.5),
                 pe("Hammercurls", 3, 10, 12, rest: 75),
                 pe("Dip-Maschine sitzend", 3, 8, 12, rest: 90)
             ]),
@@ -35,7 +35,7 @@ enum SamplePlans {
                 pe("Rudermaschine (Brust gestützt)", 3, 8, 12, rest: 120),
                 pe("Latziehen einarmig", 2, 10, 12, rest: 90),
                 pe("Beinbeuger liegend", 2, 10, 15, rest: 90),
-                pe("Seitheben (Kurzhantel)", 3, 12, 20, rest: 60),
+                pe("Seitheben stehend (Maschine)", 3, 12, 20, rest: 60, inc: 2.5),
                 pe("Reverse Butterfly (Maschine)", 2, 12, 15, rest: 60),
                 pe("Schrägbankcurls (Kurzhantel)", 3, 10, 12, rest: 75),
                 pe("Überkopf-Trizepsstrecken am Kabel (Seil)", 3, 10, 15, rest: 75)

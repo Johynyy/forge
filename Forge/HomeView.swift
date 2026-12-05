@@ -5,6 +5,13 @@ struct HomeView: View {
     @EnvironmentObject var health: HealthManager
     var selectTab: (Int) -> Void
     @State private var activePlan: WorkoutPlan?
+    @State private var showReport = false
+
+    /// Wochenbericht-Karte am Sonntag und Montag.
+    private var showReportCard: Bool {
+        let wd = Calendar.current.component(.weekday, from: Date())
+        return wd == 1 || wd == 2
+    }
 
     var body: some View {
         NavigationStack {
@@ -23,6 +30,25 @@ struct HomeView: View {
                             Text("Mac öffnen, iPhone verbinden, in Xcode ▶︎ drücken. Deine Daten bleiben.")
                                 .font(.app(14)).foregroundStyle(.secondary)
                         }
+                    }
+
+                    if showReportCard {
+                        Button { showReport = true } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "chart.bar.doc.horizontal.fill")
+                                    .font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.onAccent)
+                                    .frame(width: 46, height: 46)
+                                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Dein Wochenbericht ist da").font(.app(17, .bold))
+                                    Text("Trainings, Kraft, Gewicht und Ernährung der Woche").font(.app(13)).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                            }
+                            .padding(16).cardStyle()
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     if let next = store.nextPlan {
@@ -62,7 +88,7 @@ struct HomeView: View {
                                 Image(systemName: "chevron.right").foregroundStyle(.secondary).padding(.top, 8)
                             }
                             MuscleMapView(values: Progression.setsPerMuscle(store.weekLogs, custom: store.customExercises), maxValue: 12)
-                                .frame(height: 190)
+                                .frame(height: 260)
                             if store.weekLogs.isEmpty {
                                 Text("Nach deinem ersten Training dieser Woche leuchten hier die trainierten Muskeln.")
                                     .font(.app(13)).foregroundStyle(.secondary)
@@ -113,6 +139,7 @@ struct HomeView: View {
                     activePlan = store.nextPlan
                 }
             }
+            .sheet(isPresented: $showReport) { WeeklyReportView() }
             .fullScreenCover(item: $activePlan) { plan in
                 PhoneWorkoutView(plan: plan, custom: store.customExercises, lastSets: store.lastSets)
             }

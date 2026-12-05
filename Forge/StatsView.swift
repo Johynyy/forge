@@ -66,8 +66,8 @@ private struct EmptyProgressPreview: View {
                         Image(systemName: "chevron.right").foregroundStyle(.secondary).padding(.top, 8)
                     }
                     MuscleMapView(values: store.plannedSetsPerMuscle, maxValue: 16)
-                        .frame(height: 220)
-                    Text("Je heller, desto mehr Sätze. Fokus deines Plans: \(focusRegions).")
+                        .frame(height: 300)
+                    Text("Je dunkler das Rot, desto mehr Sätze. Fokus deines Plans: \(focusRegions).")
                         .font(.app(13)).foregroundStyle(.secondary)
                 }
             }
@@ -127,9 +127,17 @@ private struct OverviewSection: View {
         .sorted { $0.1 > $1.1 }
     }
 
+    @State private var showReport = false
+
     var body: some View {
         let this = logs(monthOffset: 0), last = logs(monthOffset: -1)
         VStack(alignment: .leading, spacing: 14) {
+            Button { showReport = true } label: {
+                Label("Wochenbericht ansehen", systemImage: "chart.bar.doc.horizontal")
+            }
+            .buttonStyle(AccentButtonStyle())
+            .sheet(isPresented: $showReport) { WeeklyReportView() }
+
             SectionTitle(text: "Dieser Monat vs. letzter Monat")
             HStack(spacing: 12) {
                 compare("Trainings", Double(this.count), Double(last.count), "")
@@ -358,13 +366,7 @@ private struct MuscleSection: View {
             }
             Card {
                 MuscleMapView(values: perWeek, maxValue: 16)
-                    .frame(height: 340)
-                HStack(spacing: 6) {
-                    Text("wenig").font(.app(12)).foregroundStyle(.secondary)
-                    LinearGradient(colors: [Color.primary.opacity(0.12), Theme.accent], startPoint: .leading, endPoint: .trailing)
-                        .frame(height: 8).clipShape(Capsule())
-                    Text("viel").font(.app(12)).foregroundStyle(.secondary)
-                }
+                    .frame(height: 380)
             }
             SectionTitle(text: "Sätze pro Woche", trailing: "Ziel für Aufbau: 10–20")
             ForEach(Muscle.allCases.sorted { (perWeek[$0] ?? 0) > (perWeek[$1] ?? 0) }) { m in

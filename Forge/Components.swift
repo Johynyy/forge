@@ -114,7 +114,7 @@ struct ExerciseInfoView: View {
                 }
                 MuscleMapView(values: Dictionary(uniqueKeysWithValues:
                     exercise.primary.map { ($0, 1.0) } + exercise.secondary.filter { !exercise.primary.contains($0) }.map { ($0, 0.45) }),
-                    maxValue: 1)
+                    maxValue: 1, showLegend: false)
                     .frame(height: 260)
                 SectionTitle(text: "Hauptmuskeln")
                 Text(exercise.primary.map(\.name).joined(separator: ", ")).font(.app(17, .bold))

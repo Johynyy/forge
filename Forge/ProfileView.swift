@@ -235,6 +235,7 @@ struct ProfileView: View {
                     // Erinnerungen
                     Card {
                         SectionTitle(text: "Erinnerungen")
+                        Toggle("Wochenbericht am Sonntag (18:00)", isOn: $store.settings.weeklyReport).font(.app(15)).tint(Theme.accent)
                         Toggle("Abends ans Essen erinnern (20:00)", isOn: $store.settings.mealReminder).font(.app(15)).tint(Theme.accent)
                         Toggle("Trainingstage", isOn: $store.settings.trainingReminder).font(.app(15)).tint(Theme.accent)
                         if store.settings.trainingReminder {

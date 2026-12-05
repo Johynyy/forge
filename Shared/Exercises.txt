@@ -58,6 +58,7 @@ Kabelrudern sitzend (eng)|or|lat,bi|K|C
 Kabelrudern sitzend (breit)|or|sh,lat,bi|K|C
 Rudern einarmig am Kabel|lat|or,bi|K|C
 Rudermaschine (Brust gestützt)|or|lat,bi,sh|M|C
+Low Row (Maschine)|lat|or,bi,sh|M|C
 Rudern sitzend (Maschine)|or|lat,bi|M|C
 Hammer-Strength-Rudern|or|lat,bi|M|C
 Körpergewichtsrudern (Inverted Rows)|or|lat,bi|KG|C
@@ -101,6 +102,7 @@ Seitheben (Kurzhantel)|ss||KH|I
 Seitheben sitzend (Kurzhantel)|ss||KH|I
 Seitheben am Kabel (einarmig)|ss||K|I
 Seitheben (Maschine)|ss||M|I
+Seitheben stehend (Maschine)|ss||M|I
 Lean-Away-Seitheben|ss||KH|I
 Y-Heben am Kabel|ss|sh,tz|K|I
 Frontheben (Kurzhantel)|sv|ss|KH|I
