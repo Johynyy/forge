@@ -71,12 +71,16 @@ struct PhoneWorkoutView: View {
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             RestNotification.cancel()
+            RestActivityController.end()
         }
         .onChange(of: model.restEnd) { _, end in
             if let end, let ex = model.current, let set = model.currentDraftSet {
                 RestNotification.schedule(at: end, next: "\(ex.name): \(set.weight > 0 ? "\(Fmt.weight(set.weight)) kg × " : "")\(set.reps)")
+                RestActivityController.start(end: end, plan: model.planName, nextExercise: ex.name,
+                                             nextSet: set.weight > 0 ? "\(Fmt.weight(set.weight)) kg × \(set.reps)" : "\(set.reps) Wdh")
             } else {
                 RestNotification.cancel()
+                RestActivityController.end()
             }
         }
     }

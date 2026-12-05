@@ -6,11 +6,8 @@ Puls und Kalorien und funktioniert ohne Handy.
 
 ## Neue Version holen (Update)
 
-1. Xcode öffnen → Menü **Integrate → Pull…** → **Pull**.
-   - Meldet Xcode, dass lokale Änderungen im Weg sind: zuerst **Integrate → Discard All Changes…**
-     (verwirft nur deine Team-Auswahl, nicht deine App-Daten), dann Pull.
-2. Falls nötig, bei allen Targets das Team wählen (siehe Einrichtung, Schritt 5).
-3. iPhone anschliessen → **▶︎**. Deine Daten in der App bleiben erhalten.
+1. Terminal: `cd ~/Developer/forge && git pull`
+2. Xcode öffnen, iPhone anschliessen → **▶︎**. Deine Daten in der App bleiben erhalten.
 
 ## Einmalige Einrichtung
 
@@ -18,8 +15,8 @@ Puls und Kalorien und funktioniert ohne Handy.
 2. In Xcode: **Clone…** → `https://github.com/Johynyy/forge.git`.
 3. Xcode → Einstellungen → **Accounts** → Apple-ID hinzufügen.
 4. Links oben auf das blaue **Forge** klicken.
-5. Unter TARGETS bei **Forge**, **ForgeWatch** und **ForgeWatchWidget**: Reiter **Signing & Capabilities** →
-   **Team** = dein Name (Personal Team).
+5. Das Team ist im Projekt fest eingetragen. Nur wer FORGE mit einer **anderen** Apple-ID baut,
+   muss unter TARGETS bei allen Targets **Signing & Capabilities → Team** ändern und `FORGE_BUNDLE_ID` anpassen.
 6. iPhone per Kabel verbinden, auf iPhone und Uhr den **Entwicklermodus** einschalten
    (Einstellungen → Datenschutz & Sicherheit → Entwicklermodus).
 7. Oben dein iPhone als Ziel wählen → **▶︎**.
@@ -46,4 +43,5 @@ Mac öffnen → iPhone verbinden → in Xcode **▶︎**. Daten bleiben erhalten
   Jede Zuordnung wurde einzeln geprüft.
 - KI-Schätzungen von Kalorien und Körperfett sind ungefähre Werte.
 - Körperfotos bleiben nur auf dem iPhone.
+- Muskelformen: «react-body-highlighter» (github.com/GV79/react-body-highlighter), MIT License, © 2020 GV79.
 - `scripts/gen_pbxproj.py` erzeugt die Xcode-Projektdatei.

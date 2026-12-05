@@ -11,14 +11,15 @@ I = {k: oid(k) for k in """PROJECT MAINGROUP PRODUCTS SHARED IOSGRP WATCHGRP IOS
 IOSTARGET WATCHTARGET IOSSRC IOSFW IOSRES WATCHSRC WATCHFW WATCHRES EMBED EMBEDFILE PROXY DEP
 PROJCFG PROJDBG PROJREL IOSCFG IOSDBG IOSREL WATCHCFG WATCHDBG WATCHREL
 WIDGETGRP WIDGETPROD WIDGETTARGET WIDGETSRC WIDGETFW WIDGETRES WIDGETCFG WIDGETDBG WIDGETREL
-WEMBED WEMBEDFILE WPROXY WDEP""".split()}
+WEMBED WEMBEDFILE WPROXY WDEP
+LAGRP IWGRP IWPROD IWTARGET IWSRC IWFW IWRES IWCFG IWDBG IWREL IWEMBED IWEMBEDFILE IWPROXY IWDEP""".split()}
 
 common_proj = """				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				COPY_PHASE_STRIP = NO;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = WAUS673ALB;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				FORGE_BUNDLE_ID = ch.forgefit.app.k7q3;
@@ -44,6 +45,7 @@ def ios_settings(debug):
 				INFOPLIST_KEY_NSCameraUsageDescription = "FORGE nutzt die Kamera, um Fotos von deinem Essen zu machen.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = {health_share};
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = {health_update};
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -108,6 +110,27 @@ def widget_settings(debug):
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = 4;"""
 
+def ios_widget_settings(debug):
+    return """				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/ForgeWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = FORGE;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FORGE_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;"""
+
 def cfg(id_, name, body):
     return f"""		{id_} /* {name} */ = {{
 			isa = XCBuildConfiguration;
@@ -150,6 +173,7 @@ out = f"""// !$*UTF8*$!
 /* Begin PBXBuildFile section */
 		{I['EMBEDFILE']} /* ForgeWatch.app in Embed Watch Content */ = {{isa = PBXBuildFile; fileRef = {I['WATCHPROD']} /* ForgeWatch.app */; settings = {{ATTRIBUTES = (RemoveHeadersOnCopy, ); }}; }};
 		{I['WEMBEDFILE']} /* ForgeWatchWidget.appex in Embed Foundation Extensions */ = {{isa = PBXBuildFile; fileRef = {I['WIDGETPROD']} /* ForgeWatchWidget.appex */; settings = {{ATTRIBUTES = (RemoveHeadersOnCopy, ); }}; }};
+		{I['IWEMBEDFILE']} /* ForgeWidgets.appex in Embed Foundation Extensions */ = {{isa = PBXBuildFile; fileRef = {I['IWPROD']} /* ForgeWidgets.appex */; settings = {{ATTRIBUTES = (RemoveHeadersOnCopy, ); }}; }};
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -166,6 +190,13 @@ out = f"""// !$*UTF8*$!
 			proxyType = 1;
 			remoteGlobalIDString = {I['WIDGETTARGET']};
 			remoteInfo = ForgeWatchWidget;
+		}};
+		{I['IWPROXY']} /* PBXContainerItemProxy */ = {{
+			isa = PBXContainerItemProxy;
+			containerPortal = {I['PROJECT']} /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = {I['IWTARGET']};
+			remoteInfo = ForgeWidgets;
 		}};
 /* End PBXContainerItemProxy section */
 
@@ -192,12 +223,24 @@ out = f"""// !$*UTF8*$!
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		}};
+		{I['IWEMBED']} /* Embed Foundation Extensions */ = {{
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				{I['IWEMBEDFILE']} /* ForgeWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		}};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		{I['IOSPROD']} /* Forge.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Forge.app; sourceTree = BUILT_PRODUCTS_DIR; }};
 		{I['WATCHPROD']} /* ForgeWatch.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ForgeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; }};
 		{I['WIDGETPROD']} /* ForgeWatchWidget.appex */ = {{isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ForgeWatchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; }};
+		{I['IWPROD']} /* ForgeWidgets.appex */ = {{isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ForgeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; }};
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -205,12 +248,15 @@ out = f"""// !$*UTF8*$!
 		{I['IOSGRP']} /* Forge */ = {{isa = PBXFileSystemSynchronizedRootGroup; path = Forge; sourceTree = "<group>"; }};
 		{I['WATCHGRP']} /* ForgeWatch */ = {{isa = PBXFileSystemSynchronizedRootGroup; path = ForgeWatch; sourceTree = "<group>"; }};
 		{I['WIDGETGRP']} /* ForgeWatchWidget */ = {{isa = PBXFileSystemSynchronizedRootGroup; path = ForgeWatchWidget; sourceTree = "<group>"; }};
+		{I['LAGRP']} /* LiveActivityShared */ = {{isa = PBXFileSystemSynchronizedRootGroup; path = LiveActivityShared; sourceTree = "<group>"; }};
+		{I['IWGRP']} /* ForgeWidgets */ = {{isa = PBXFileSystemSynchronizedRootGroup; path = ForgeWidgets; sourceTree = "<group>"; }};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 {phase(I['IOSFW'], 'PBXFrameworksBuildPhase', 'Frameworks')}
 {phase(I['WATCHFW'], 'PBXFrameworksBuildPhase', 'Frameworks')}
 {phase(I['WIDGETFW'], 'PBXFrameworksBuildPhase', 'Frameworks')}
+{phase(I['IWFW'], 'PBXFrameworksBuildPhase', 'Frameworks')}
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -221,6 +267,8 @@ out = f"""// !$*UTF8*$!
 				{I['IOSGRP']} /* Forge */,
 				{I['WATCHGRP']} /* ForgeWatch */,
 				{I['WIDGETGRP']} /* ForgeWatchWidget */,
+				{I['IWGRP']} /* ForgeWidgets */,
+				{I['LAGRP']} /* LiveActivityShared */,
 				{I['PRODUCTS']} /* Products */,
 			);
 			sourceTree = "<group>";
@@ -231,6 +279,7 @@ out = f"""// !$*UTF8*$!
 				{I['IOSPROD']} /* Forge.app */,
 				{I['WATCHPROD']} /* ForgeWatch.app */,
 				{I['WIDGETPROD']} /* ForgeWatchWidget.appex */,
+				{I['IWPROD']} /* ForgeWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -246,15 +295,18 @@ out = f"""// !$*UTF8*$!
 				{I['IOSFW']} /* Frameworks */,
 				{I['IOSRES']} /* Resources */,
 				{I['EMBED']} /* Embed Watch Content */,
+				{I['IWEMBED']} /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				{I['DEP']} /* PBXTargetDependency */,
+				{I['IWDEP']} /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				{I['SHARED']} /* Shared */,
 				{I['IOSGRP']} /* Forge */,
+				{I['LAGRP']} /* LiveActivityShared */,
 			);
 			name = Forge;
 			packageProductDependencies = (
@@ -310,6 +362,29 @@ out = f"""// !$*UTF8*$!
 			productReference = {I['WIDGETPROD']} /* ForgeWatchWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		}};
+		{I['IWTARGET']} /* ForgeWidgets */ = {{
+			isa = PBXNativeTarget;
+			buildConfigurationList = {I['IWCFG']} /* Build configuration list for PBXNativeTarget "ForgeWidgets" */;
+			buildPhases = (
+				{I['IWSRC']} /* Sources */,
+				{I['IWFW']} /* Frameworks */,
+				{I['IWRES']} /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				{I['IWGRP']} /* ForgeWidgets */,
+				{I['LAGRP']} /* LiveActivityShared */,
+			);
+			name = ForgeWidgets;
+			packageProductDependencies = (
+			);
+			productName = ForgeWidgets;
+			productReference = {I['IWPROD']} /* ForgeWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		}};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -327,6 +402,9 @@ out = f"""// !$*UTF8*$!
 						CreatedOnToolsVersion = 16.0;
 					}};
 					{I['WIDGETTARGET']} = {{
+						CreatedOnToolsVersion = 16.0;
+					}};
+					{I['IWTARGET']} = {{
 						CreatedOnToolsVersion = 16.0;
 					}};
 				}};
@@ -348,6 +426,7 @@ out = f"""// !$*UTF8*$!
 				{I['IOSTARGET']} /* Forge */,
 				{I['WATCHTARGET']} /* ForgeWatch */,
 				{I['WIDGETTARGET']} /* ForgeWatchWidget */,
+				{I['IWTARGET']} /* ForgeWidgets */,
 			);
 		}};
 /* End PBXProject section */
@@ -356,12 +435,14 @@ out = f"""// !$*UTF8*$!
 {phase(I['IOSRES'], 'PBXResourcesBuildPhase', 'Resources')}
 {phase(I['WATCHRES'], 'PBXResourcesBuildPhase', 'Resources')}
 {phase(I['WIDGETRES'], 'PBXResourcesBuildPhase', 'Resources')}
+{phase(I['IWRES'], 'PBXResourcesBuildPhase', 'Resources')}
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 {phase(I['IOSSRC'], 'PBXSourcesBuildPhase', 'Sources')}
 {phase(I['WATCHSRC'], 'PBXSourcesBuildPhase', 'Sources')}
 {phase(I['WIDGETSRC'], 'PBXSourcesBuildPhase', 'Sources')}
+{phase(I['IWSRC'], 'PBXSourcesBuildPhase', 'Sources')}
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -375,6 +456,11 @@ out = f"""// !$*UTF8*$!
 			target = {I['WIDGETTARGET']} /* ForgeWatchWidget */;
 			targetProxy = {I['WPROXY']} /* PBXContainerItemProxy */;
 		}};
+		{I['IWDEP']} /* PBXTargetDependency */ = {{
+			isa = PBXTargetDependency;
+			target = {I['IWTARGET']} /* ForgeWidgets */;
+			targetProxy = {I['IWPROXY']} /* PBXContainerItemProxy */;
+		}};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -386,6 +472,8 @@ out = f"""// !$*UTF8*$!
 {cfg(I['WATCHREL'], 'Release', watch_settings(False))}
 {cfg(I['WIDGETDBG'], 'Debug', widget_settings(True))}
 {cfg(I['WIDGETREL'], 'Release', widget_settings(False))}
+{cfg(I['IWDBG'], 'Debug', ios_widget_settings(True))}
+{cfg(I['IWREL'], 'Release', ios_widget_settings(False))}
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -421,6 +509,15 @@ out = f"""// !$*UTF8*$!
 			buildConfigurations = (
 				{I['WIDGETDBG']} /* Debug */,
 				{I['WIDGETREL']} /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		}};
+		{I['IWCFG']} /* Build configuration list for PBXNativeTarget "ForgeWidgets" */ = {{
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				{I['IWDBG']} /* Debug */,
+				{I['IWREL']} /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
