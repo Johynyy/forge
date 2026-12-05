@@ -98,6 +98,16 @@ struct ExerciseInfoView: View {
                         Text(note).font(.app(12)).foregroundStyle(.secondary)
                     }
                 }
+                if let url = URL(string: "https://www.youtube.com/results?search_query="
+                                 + (exercise.name + " Ausführung").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).orEmpty) {
+                    Link(destination: url) {
+                        Label("Video auf YouTube ansehen", systemImage: "play.rectangle.fill")
+                            .font(.app(15, .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .background(Color(red: 0.9, green: 0.1, blue: 0.1), in: Capsule())
+                    }
+                }
                 HStack(spacing: 8) {
                     Chip(text: exercise.equipment.name, filled: true)
                     Chip(text: exercise.mechanic.name)
@@ -266,4 +276,9 @@ struct ColorBar: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 6)
     }
+}
+
+
+extension Optional where Wrapped == String {
+    var orEmpty: String { self ?? "" }
 }

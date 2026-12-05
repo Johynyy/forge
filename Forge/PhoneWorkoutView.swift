@@ -1,5 +1,6 @@
 import SwiftUI
 import AudioToolbox
+import UserNotifications
 
 /// Training auf dem Handy: immer nur die aktuelle Übung im Fokus.
 /// Übersicht über das ganze Training per Knopf oben rechts.
@@ -67,7 +68,17 @@ struct PhoneWorkoutView: View {
                 model.complete(exercise: 0, set: model.currentSet)
             }
         }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            RestNotification.cancel()
+        }
+        .onChange(of: model.restEnd) { _, end in
+            if let end, let ex = model.current, let set = model.currentDraftSet {
+                RestNotification.schedule(at: end, next: "\(ex.name): \(set.weight > 0 ? "\(Fmt.weight(set.weight)) kg × " : "")\(set.reps)")
+            } else {
+                RestNotification.cancel()
+            }
+        }
     }
 
     // MARK: Kopf
@@ -510,5 +521,29 @@ struct WorkoutSummaryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .cardStyle(radius: 18)
+    }
+}
+
+
+/// Mitteilung am Ende der Pause, falls das iPhone gesperrt ist (dann vibriert es trotzdem).
+enum RestNotification {
+    private static let id = "forge-rest-end"
+
+    static func schedule(at date: Date, next: String) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        let seconds = date.timeIntervalSinceNow
+        guard seconds > 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Pause vorbei 💪"
+        content.body = "Als Nächstes: \(next)"
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        center.add(UNNotificationRequest(identifier: id, content: content,
+                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)))
+    }
+
+    static func cancel() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
     }
 }

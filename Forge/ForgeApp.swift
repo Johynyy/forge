@@ -33,6 +33,8 @@ struct ForgeApp: App {
 struct RootView: View {
     /// Start-Tab per Startargument `-startTab N` (für automatische Screenshots).
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
+    /// Bei Farbwechsel wird die ganze Oberfläche neu gezeichnet.
+    @AppStorage(AccentChoice.storageKey) private var accentChoice = AccentChoice.limette.rawValue
 
     var body: some View {
         TabView(selection: $tab) {
@@ -47,5 +49,6 @@ struct RootView: View {
             ProfileView()
                 .tabItem { Label("Profil", systemImage: "person.fill") }.tag(4)
         }
+        .id(accentChoice)
     }
 }

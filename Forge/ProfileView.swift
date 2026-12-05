@@ -7,6 +7,7 @@ struct ProfileView: View {
     @State private var adding = false
     @State private var showAllEntries = false
     @State private var keyInput = ""
+    @AppStorage(AccentChoice.storageKey) private var accentChoice = AccentChoice.limette.rawValue
     @State private var geminiStatus = ""
 
     private var entries: [BodyEntry] { store.body.sorted { $0.date > $1.date } }
@@ -110,17 +111,49 @@ struct ProfileView: View {
                                 .font(.app(16, .bold))
                         }
                         Divider()
-                        Button { health.requestAccess() } label: {
+                        Button {
+                            health.requestAccess()
+                            if let url = URL(string: "x-apple-health://") { UIApplication.shared.open(url) }
+                        } label: {
                             HStack {
                                 Image(systemName: "heart.fill").foregroundStyle(Theme.heart)
-                                Text("Apple Health erneut verbinden").font(.app(16))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Apple Health").font(.app(16))
+                                    Text(health.totalToday > 0 ? "Verbunden ✓ · heute \(Fmt.number(health.totalToday)) kcal gelesen"
+                                                               : "Noch keine Daten · antippen zum Prüfen")
+                                        .font(.app(12)).foregroundStyle(health.totalToday > 0 ? Theme.accent : .secondary)
+                                }
                                 Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
                             }
                         }
                         .buttonStyle(.plain)
+                        Text("Erlaubnisse ändern: In der Health-App oben rechts auf dein Profilbild → Apps → FORGE.")
+                            .font(.app(12)).foregroundStyle(.secondary)
                         Text("Grösse und Geburtsjahr nutzt die Ernährung, falls Apple Health noch nicht genug Daten hat.")
                             .font(.app(12)).foregroundStyle(.secondary)
+                    }
+
+                    // Design
+                    Card {
+                        SectionTitle(text: "Design · Farbe")
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
+                            ForEach(AccentChoice.allCases) { c in
+                                Button { accentChoice = c.rawValue } label: {
+                                    VStack(spacing: 6) {
+                                        ZStack {
+                                            Circle().fill(c.color).frame(width: 40, height: 40)
+                                            if accentChoice == c.rawValue {
+                                                Image(systemName: "checkmark").font(.system(size: 15, weight: .black)).foregroundStyle(c.onColor)
+                                            }
+                                        }
+                                        .overlay(Circle().stroke(Color.primary.opacity(accentChoice == c.rawValue ? 0.9 : 0), lineWidth: 2).padding(-4))
+                                        Text(c.name).font(.app(11, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
 
                     // Körper-Check
