@@ -3,7 +3,8 @@ import Charts
 
 struct StatsView: View {
     @EnvironmentObject var store: AppStore
-    @State private var segment = 0
+    /// Startargument `-statsSegment N` nur für automatische Screenshots.
+    @State private var segment = UserDefaults.standard.integer(forKey: "statsSegment")
 
     var body: some View {
         NavigationStack {

@@ -138,6 +138,7 @@ struct HomeView: View {
                 if DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoWorkout") && activePlan == nil {
                     activePlan = store.nextPlan
                 }
+                if DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoReport") { showReport = true }
             }
             .sheet(isPresented: $showReport) { WeeklyReportView() }
             .fullScreenCover(item: $activePlan) { plan in

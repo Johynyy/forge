@@ -116,14 +116,15 @@ jobs:
             done
           done
           # Training (Fokus-Ansicht) und Pause
-          for extra in workout rest; do
+          for extra in workout rest muscles report; do
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
             sleep 3
-            if [ "$extra" = workout ]; then
-              xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoWorkout YES
-            else
-              xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoWorkout YES -demoRest YES
-            fi
+            case "$extra" in
+              workout) xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoWorkout YES ;;
+              rest)    xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoWorkout YES -demoRest YES ;;
+              muscles) xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 3 -statsSegment 2 ;;
+              report)  xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoReport YES ;;
+            esac
             sleep 14
             xcrun simctl io "$UDID" screenshot "shots/light-$extra.png"
           done
