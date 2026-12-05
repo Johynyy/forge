@@ -53,6 +53,10 @@ struct AddFoodView: View {
     @State private var keyInput = ""
     @State private var hasKey = false
     @State private var showDetails = false
+    @State private var manualKcal: Double?
+    @State private var manualProtein: Double?
+    @State private var manualCarbs: Double?
+    @State private var manualFat: Double?
 
     private var canAnalyze: Bool { image != nil || !text.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -153,64 +157,51 @@ struct AddFoodView: View {
             }
         }
 
-        if !hasKey { keySetup }
-
-        // Foto
-        if let image {
-            Image(uiImage: image)
-                .resizable().scaledToFill()
-                .frame(maxWidth: .infinity).frame(height: 240)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(alignment: .topTrailing) {
-                    Button { self.image = nil } label: {
-                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white).frame(width: 32, height: 32).background(.black.opacity(0.6), in: Circle())
-                    }
-                    .padding(10)
-                }
-        } else {
-            HStack(spacing: 12) {
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button { showCamera = true } label: { bigTile("camera.fill", "Foto machen") }.buttonStyle(.plain)
-                }
-                PhotosPicker(selection: $pickerItem, matching: .images) { bigTile("photo.on.rectangle", "Galerie") }
-                    .buttonStyle(.plain)
+        // Einfaches Formular: Name + Kalorien, Nährwerte optional.
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "Neue Mahlzeit")
+            TextField("Was hast du gegessen? z. B. Pasta Bolognese", text: $text)
+                .font(.app(17, .bold))
+                .padding(14)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 10) {
+                manualField("Kalorien", $manualKcal, highlight: true)
+                manualField("Eiweiss (g)", $manualProtein)
             }
-        }
-
-        // Text (immer optional)
-        TextField(image == nil ? "Oder beschreiben: z. B. 2 Eier, 2 Scheiben Brot mit Butter"
-                               : "Optional ergänzen: z. B. grosse Portion, mit Öl gebraten",
-                  text: $text, axis: .vertical)
-            .lineLimit(2...5)
-            .font(.app(16))
-            .padding(14)
-            .cardStyle(radius: 16)
-
-        if let errorText {
-            Label(errorText, systemImage: "exclamationmark.triangle.fill")
-                .font(.app(14, .bold)).foregroundStyle(Theme.danger)
-        }
-
-        Button { analyze() } label: {
-            HStack(spacing: 8) {
-                if loading { ProgressView().tint(Theme.onAccent) } else { Image(systemName: "sparkles") }
-                Text(loading ? "\(AIService.name(store.settings)) rechnet …" : "Kalorien schätzen")
+            HStack(spacing: 10) {
+                manualField("Kohlenh. (g)", $manualCarbs)
+                manualField("Fett (g)", $manualFat)
             }
+            Text("Tipp: Kalorien stehen auf der Verpackung, meist pro 100 g. Nur Kalorien reicht auch.")
+                .font(.app(12)).foregroundStyle(.secondary)
         }
-        .buttonStyle(AccentButtonStyle())
-        .disabled(!canAnalyze || loading || !hasKey)
-        .opacity(!canAnalyze || !hasKey ? 0.45 : 1)
+        .padding(16)
+        .cardStyle()
 
-        Button("Ohne KI selbst eintragen") {
-            title = text.isEmpty ? "Mahlzeit" : text
-            items = [FoodItem(name: text.isEmpty ? "Lebensmittel" : text, grams: nil, macros: .zero)]
-            baseItems = items
-            showDetails = true
+        Button { saveManual() } label: { Label("Eintragen", systemImage: "checkmark") }
+            .buttonStyle(AccentButtonStyle())
+            .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || (manualKcal ?? 0) <= 0)
+            .opacity(text.trimmingCharacters(in: .whitespaces).isEmpty || (manualKcal ?? 0) <= 0 ? 0.45 : 1)
+    }
+
+    private func manualField(_ label: String, _ value: Binding<Double?>, highlight: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.app(12, .bold)).foregroundStyle(highlight ? Theme.accent : .secondary)
+            TextField("–", value: value, format: .number)
+                .keyboardType(.decimalPad)
+                .font(.app(20, .heavy, italic: true))
+                .padding(12)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
         }
-        .font(.app(14, .bold))
-        .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
+    }
+
+    private func saveManual() {
+        title = text.trimmingCharacters(in: .whitespaces)
+        items = [FoodItem(name: title, grams: nil,
+                          macros: Macros(kcal: manualKcal ?? 0, protein: manualProtein ?? 0,
+                                         carbs: manualCarbs ?? 0, fat: manualFat ?? 0))]
+        save()
     }
 
     @ViewBuilder private var keySetup: some View {

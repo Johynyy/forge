@@ -166,7 +166,7 @@ struct ProfileView: View {
                                 .background(Theme.fat, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Körper-Check").font(.app(17, .bold))
-                                Text(store.bodyScans.isEmpty ? "Alle 2 Monate: Fotos, Vergleich, KI-Analyse"
+                                Text(store.bodyScans.isEmpty ? "Alle 2 Monate: Fotos und Vorher/Nachher"
                                      : "\(store.bodyScans.count) Check\(store.bodyScans.count == 1 ? "" : "s") · Vorher/Nachher")
                                     .font(.app(13)).foregroundStyle(.secondary)
                             }
@@ -178,50 +178,9 @@ struct ProfileView: View {
                     }
                     .buttonStyle(.plain)
 
-                    // Ernährung & KI
+                    // Ernährung
                     Card {
-                        SectionTitle(text: "Ernährung & KI")
-                        Picker("KI", selection: $store.settings.aiProvider) {
-                            Text("Gemini (gratis)").tag("gemini")
-                            Text("Claude (eigener Schlüssel)").tag("claude")
-                        }
-                        .pickerStyle(.segmented)
-                        .onChange(of: store.settings.aiProvider) { _, _ in keyInput = ""; refreshStatus() }
-
-                        if store.settings.aiProvider == "claude" {
-                            Picker("Modell", selection: $store.settings.claudeModel) {
-                                ForEach(ClaudeClient.models, id: \.id) { Text($0.name).tag($0.id) }
-                            }
-                            .font(.app(14))
-                        }
-
-                        HStack {
-                            Image(systemName: "sparkles").foregroundStyle(Theme.accent)
-                            Text("\(AIService.name(store.settings))-Schlüssel").font(.app(16))
-                            Spacer()
-                            Text(geminiStatus).font(.app(13, .bold))
-                                .foregroundStyle(AIService.hasKey(store.settings) ? Theme.accent : .secondary)
-                        }
-                        SecureField(AIService.hasKey(store.settings) ? "Neuen Schlüssel einfügen (ersetzt den alten)" : "API-Schlüssel einfügen", text: $keyInput)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .padding(12).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-                        HStack {
-                            Button("Speichern & testen") { saveAndTestKey() }
-                                .buttonStyle(AccentButtonStyle(compact: true))
-                                .disabled(keyInput.trimmingCharacters(in: .whitespaces).count < 20 && !AIService.hasKey(store.settings))
-                            Spacer()
-                            Link("Schlüssel holen", destination: URL(string: store.settings.aiProvider == "claude"
-                                                                    ? "https://console.anthropic.com/settings/keys"
-                                                                    : "https://aistudio.google.com/apikey")!)
-                                .font(.app(14, .bold))
-                        }
-                        Text(store.settings.aiProvider == "claude"
-                             ? "Claude-API über console.anthropic.com: separat bezahlt (nicht im Claude-Abo enthalten), Guthaben vorher aufladen. Eingaben über die API werden laut Anthropic nicht zum Training verwendet."
-                             : "Gratis bei Google AI Studio. Im Gratis-Tarif darf Google Eingaben zur Verbesserung nutzen. Darum nur Essensfotos, keine persönlichen Fotos.")
-                            .font(.app(12)).foregroundStyle(.secondary)
-                        Text("Der Schlüssel bleibt im sicheren Speicher (Schlüsselbund) dieses iPhones.")
-                            .font(.app(12)).foregroundStyle(.secondary)
-                        Divider()
+                        SectionTitle(text: "Ernährung")
                         Picker("Formel (falls Apple Health fehlt)", selection: $store.settings.sex) {
                             Text("Mann").tag("m")
                             Text("Frau").tag("w")

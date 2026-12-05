@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 struct NutritionView: View {
     @EnvironmentObject var store: AppStore
@@ -16,6 +17,8 @@ struct NutritionView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
+
+                    if isToday { burnedCard }
 
                     // Hauptkarte: gegessen vs. Ziel
                     VStack(alignment: .leading, spacing: 16) {
@@ -81,6 +84,60 @@ struct NutritionView: View {
                 AddFoodView(day: entry.date, meal: entry.meal, existing: entry)
             }
         }
+    }
+
+    // MARK: Verbrannt (aus Apple Health)
+
+    private var burnedCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("VERBRANNT HEUTE").font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: "flame.fill").foregroundStyle(Theme.protein)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(Fmt.number(health.totalToday)).font(.app(48, .heavy, italic: true)).monospacedDigit()
+                Text("kcal").font(.app(16, .bold)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 0) {
+                burnStat(Theme.protein, "Aktiv (Bewegung)", health.activeToday)
+                burnStat(Color.primary.opacity(0.4), "Grundumsatz", health.restingToday)
+            }
+            if !health.lastDays.isEmpty {
+                Chart {
+                    ForEach(health.lastDays, id: \.date) { d in
+                        BarMark(x: .value("Tag", d.date, unit: .day), y: .value("kcal", d.resting))
+                            .foregroundStyle(Color.primary.opacity(0.25))
+                        BarMark(x: .value("Tag", d.date, unit: .day), y: .value("kcal", d.active))
+                            .foregroundStyle(Theme.protein)
+                    }
+                }
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day)) { _ in
+                        AxisValueLabel(format: .dateTime.weekday(.narrow))
+                    }
+                }
+                .frame(height: 130)
+                if let avg = health.dailyAverage7 {
+                    Text("Ø letzte 7 Tage: \(Fmt.number(avg)) kcal pro Tag").font(.app(13)).foregroundStyle(.secondary)
+                }
+            }
+            Text("Misst deine Apple Watch den ganzen Tag und schreibt es in Apple Health, auch ohne FORGE auf der Uhr.")
+                .font(.app(11)).foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .background(GlowBackground(color: Theme.protein))
+    }
+
+    private func burnStat(_ color: Color, _ label: String, _ v: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(label).font(.app(12)).foregroundStyle(.secondary)
+            }
+            Text("\(Fmt.number(v)) kcal").font(.app(17, .bold)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Kopf mit Tageswechsel

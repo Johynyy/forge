@@ -112,7 +112,7 @@ struct BodyScanListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HeadlineText(text: "Körper-Check", size: 34)
-                Text("Alle 2 Monate drei Fotos, immer gleich gemacht. So siehst du deine Veränderung, die man im Spiegel leicht übersieht.")
+                Text("Alle 2 Monate drei Fotos, immer gleich gemacht. Mit dem Vorher/Nachher-Vergleich siehst du Veränderungen, die man im Spiegel leicht übersieht.")
                     .font(.app(14)).foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 12) {
@@ -329,30 +329,13 @@ struct BodyScanDetailView: View {
 
                     if let a = scan.analysis {
                         analysisCard(a)
-                    } else {
-                        Card {
-                            Label("KI-Analyse", systemImage: "sparkles").font(.app(17, .bold))
-                            Text("\(AIService.name(store.settings)) schätzt deinen Körperfettanteil, nennt Stärken und Muskeln, die noch aufholen sollten\(previous != nil ? ", und vergleicht mit deinem letzten Check" : "").")
-                                .font(.app(13)).foregroundStyle(.secondary)
-                            if store.settings.aiProvider == "gemini" {
-                                Label("Gemini gratis: Google darf diese Fotos laut seinen Bedingungen zur Verbesserung nutzen, auch Menschen können sie sehen. Für Körperfotos empfehle ich Claude oder keine KI.", systemImage: "exclamationmark.shield.fill")
-                                    .font(.app(12, .bold)).foregroundStyle(.orange)
-                            }
-                            if let errorText { Text(errorText).font(.app(13, .bold)).foregroundStyle(Theme.danger) }
-                            Button {
-                                if store.settings.aiProvider == "gemini" { confirmGemini = true } else { analyze() }
-                            } label: {
-                                HStack {
-                                    if loading { ProgressView().tint(Theme.onAccent) }
-                                    Text(loading ? "Analysiere …" : "Mit KI analysieren")
-                                }
-                            }
-                            .buttonStyle(AccentButtonStyle())
-                            .disabled(loading || !AIService.hasKey(store.settings))
-                            if !AIService.hasKey(store.settings) {
-                                Text("Zuerst unter Profil → Ernährung & KI einen Schlüssel eintragen.").font(.app(12)).foregroundStyle(.secondary)
-                            }
+                    }
+
+                    if previous != nil {
+                        NavigationLink { BodyCompareView() } label: {
+                            Label("Mit früherem Check vergleichen", systemImage: "rectangle.split.2x1")
                         }
+                        .buttonStyle(AccentButtonStyle())
                     }
 
                     Button("Check löschen", role: .destructive) { confirmDelete = true }

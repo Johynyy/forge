@@ -9,6 +9,8 @@ final class HealthManager: ObservableObject {
     @Published var available = HKHealthStore.isHealthDataAvailable()
     /// Ø Gesamtverbrauch pro Tag (aktiv + Grundumsatz) der letzten 7 vollen Tage.
     @Published var dailyAverage7: Double?
+    /// Letzte 7 Tage (ohne heute): Datum, aktive und Grundumsatz-Kalorien.
+    @Published var lastDays: [(date: Date, active: Double, resting: Double)] = []
 
     var totalToday: Double { activeToday + restingToday }
 
@@ -30,6 +32,10 @@ final class HealthManager: ObservableObject {
         activeToday = 412
         restingToday = 1684
         dailyAverage7 = 2650
+        let cal = Calendar.current
+        lastDays = (1...7).reversed().map { d in
+            (cal.date(byAdding: .day, value: -d, to: cal.startOfDay(for: Date()))!, Double(300 + (d * 97) % 400), 1680)
+        }
         available = true
     }
 
@@ -46,6 +52,8 @@ final class HealthManager: ObservableObject {
         let end = cal.startOfDay(for: Date())
         guard let start = cal.date(byAdding: .day, value: -7, to: end) else { return }
         var totals: [Date: Double] = [:]
+        var active: [Date: Double] = [:]
+        var resting: [Date: Double] = [:]
         let group = DispatchGroup()
         let lock = NSLock()
         for id in [HKQuantityTypeIdentifier.activeEnergyBurned, .basalEnergyBurned] {
@@ -57,7 +65,10 @@ final class HealthManager: ObservableObject {
             q.initialResultsHandler = { _, results, _ in
                 results?.enumerateStatistics(from: start, to: end) { stat, _ in
                     let v = stat.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
-                    lock.lock(); totals[stat.startDate, default: 0] += v; lock.unlock()
+                    lock.lock()
+                    totals[stat.startDate, default: 0] += v
+                    if id == .activeEnergyBurned { active[stat.startDate] = v } else { resting[stat.startDate] = v }
+                    lock.unlock()
                 }
                 group.leave()
             }
@@ -66,6 +77,7 @@ final class HealthManager: ObservableObject {
         group.notify(queue: .main) { [weak self] in
             let days = totals.values.filter { $0 > 1200 }
             self?.dailyAverage7 = days.count >= 3 ? days.reduce(0, +) / Double(days.count) : nil
+            self?.lastDays = totals.keys.sorted().map { ($0, active[$0] ?? 0, resting[$0] ?? 0) }
         }
     }
 
