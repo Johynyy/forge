@@ -6,6 +6,7 @@ import UserNotifications
 /// Übersicht über das ganze Training per Knopf oben rechts.
 struct PhoneWorkoutView: View {
     @EnvironmentObject var store: AppStore
+    @EnvironmentObject var health: HealthManager
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: WorkoutSessionModel
     @State private var showOverview = false
@@ -27,12 +28,13 @@ struct PhoneWorkoutView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             if let finished {
-                WorkoutSummaryView(log: finished, color: color) { feeling in
+                WorkoutSummaryView(log: finished, color: color, birthYear: store.settings.birthYear,
+                                   healthAvailable: health.available) { feeling in
                     if let feeling { store.setFeeling(feeling, for: finished.id) }
                     dismiss()
                 }
             } else if showCheckIn {
-                CheckInView(planName: model.planName, color: color, onColor: onColor) { easyDay, readiness in
+                CheckInView(planName: model.planName, color: color, onColor: onColor, health: health) { easyDay, readiness in
                     if easyDay { model.applyEasyDay() } else { model.readiness = readiness }
                     withAnimation { showCheckIn = false }
                 } onCancel: { dismiss() }
@@ -334,6 +336,26 @@ struct PhoneWorkoutView: View {
         if log.exercises.isEmpty { dismiss(); return }
         store.addLog(log)
         withAnimation { finished = log }
+        loadHeart(for: log, retry: true)
+    }
+
+    /// Puls und Kalorien aus Apple Health. Die Uhr synchronisiert manchmal mit Verzögerung,
+    /// darum nach 30 Sekunden noch einmal nachschauen.
+    private func loadHeart(for log: WorkoutLog, retry: Bool) {
+        guard !DemoData.isEnabled else { return }
+        health.workoutStats(start: log.start, end: log.end) { avg, max, kcal in
+            if avg != nil || kcal != nil {
+                store.setHeart(avg: avg, max: max, kcal: kcal, for: log.id)
+                if finished?.id == log.id {
+                    finished?.avgHeartRate = avg
+                    finished?.maxHeartRate = max
+                    finished?.activeEnergy = kcal
+                }
+            }
+            if retry {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30) { loadHeart(for: log, retry: false) }
+            }
+        }
     }
 
     private func hideKeyboard() {
@@ -503,6 +525,8 @@ struct WorkoutOverviewSheet: View {
 struct WorkoutSummaryView: View {
     let log: WorkoutLog
     let color: Color
+    var birthYear: Int? = nil
+    var healthAvailable = false
     /// Rückgabe: Gefühl ("leicht", "passt", "schwer") oder nil.
     var onDone: (String?) -> Void
     @State private var feeling: String?
@@ -521,6 +545,7 @@ struct WorkoutSummaryView: View {
                     tile("\(log.workSetCount)", "Sätze")
                     tile(Fmt.number(log.volume), "kg bewegt")
                 }
+                heartCard
                 VStack(alignment: .leading, spacing: 10) {
                     Text("WIE WAR'S?").font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
                     HStack(spacing: 8) {
@@ -535,6 +560,40 @@ struct WorkoutSummaryView: View {
             }
             .padding(24)
         }
+    }
+
+    /// Puls aus Apple Health (von der Uhr). Ehrlich: ohne Training-App auf der Uhr misst sie nur alle paar Minuten.
+    @ViewBuilder private var heartCard: some View {
+        if let avg = log.avgHeartRate {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    tile("\(Int(avg))", "Ø Puls")
+                    tile(log.maxHeartRate.map { "\(Int($0))" } ?? "–", "Max. Puls")
+                    tile(log.activeEnergy.map { Fmt.number($0) } ?? "–", "kcal aktiv")
+                }
+                Text(heartText(avg: avg)).font(.app(13)).foregroundStyle(.secondary)
+            }
+        } else if healthAvailable && !DemoData.isEnabled {
+            Label("Puls wird aus Apple Health geladen … Tipp: Starte auf der Uhr die Training-App mit „Traditionelles Krafttraining“, dann misst sie deinen Puls laufend.",
+                  systemImage: "heart.fill")
+                .font(.app(13)).foregroundStyle(.secondary)
+        }
+    }
+
+    private func heartText(avg: Double) -> String {
+        guard let year = birthYear else {
+            return "Gib im Profil dein Geburtsjahr an, dann zeigt FORGE dir, wie intensiv das Training war."
+        }
+        let age = Calendar.current.component(.year, from: Date()) - year
+        let maxHR = Double(220 - age)
+        let pct = Int((avg / maxHR * 100).rounded())
+        let level: String
+        switch pct {
+        case ..<55: level = "eher locker. Normal fürs Krafttraining, die Pausen senken den Schnitt."
+        case 55..<70: level = "mittel. Typisch für Krafttraining mit Pausen."
+        default: level = "hoch. Du hast richtig Gas gegeben."
+        }
+        return "Ø \(pct) % deines geschätzten Maximalpulses (220 − Alter): \(level) Das ist eine Schätzung, kein medizinischer Wert."
     }
 
     private var feelingText: String {
@@ -602,8 +661,14 @@ struct CheckInView: View {
     let planName: String
     let color: Color
     let onColor: Color
+    var health: HealthManager? = nil
     var onStart: (_ easyDay: Bool, _ readiness: String) -> Void
     var onCancel: () -> Void
+
+    @State private var sleepText: String?
+    @State private var recoveryText: String?
+    @State private var recoveryIcon = "heart.fill"
+    @State private var loaded = false
 
     @State private var soreness = 0   // 0 keiner, 1 leicht, 2 stark
     @State private var sleep = 0      // 0 gut, 1 okay, 2 schlecht
@@ -630,7 +695,9 @@ struct CheckInView: View {
                 }
                 question("Muskelkater?", ["Keiner", "Leicht", "Stark"], $soreness)
                 question("Wie hast du geschlafen?", ["Gut", "Okay", "Schlecht"], $sleep)
+                if let sleepText { hint(sleepText, "bed.double.fill") }
                 question("Energie?", ["Top", "Normal", "Müde"], $energy)
+                if let recoveryText { hint(recoveryText, recoveryIcon) }
 
                 VStack(alignment: .leading, spacing: 8) {
                     if suggestEasy {
@@ -661,6 +728,56 @@ struct CheckInView: View {
                 .buttonStyle(.plain)
             }
             .padding(20)
+        }
+        .onAppear(perform: loadHealth)
+    }
+
+    private func hint(_ text: String, _ icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.app(13)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+    }
+
+    /// Schlaf und Erholung von der Uhr (über Apple Health) vorausfüllen. Du kannst alles noch ändern.
+    private func loadHealth() {
+        guard !loaded, let health, !DemoData.isEnabled else { return }
+        loaded = true
+        health.lastNightSleep { seconds in
+            guard let seconds else { return }
+            let h = Int(seconds) / 3600, m = (Int(seconds) % 3600) / 60
+            sleep = seconds >= 7 * 3600 ? 0 : (seconds >= 6 * 3600 ? 1 : 2)
+            sleepText = "Laut Uhr: \(h) h \(m) min geschlafen. Vorausgewählt, du kannst es ändern."
+        }
+        health.recovery { hrv, hrvAvg, rhr, rhrAvg in
+            // Punkte: HRV deutlich unter Schnitt oder Ruhepuls deutlich darüber = schlechtere Erholung.
+            var minus = 0, plus = 0
+            var parts: [String] = []
+            if let hrv, let hrvAvg, hrvAvg > 0 {
+                let d = (hrv - hrvAvg) / hrvAvg
+                if d < -0.15 { minus += 1 } else if d > 0.10 { plus += 1 }
+                parts.append("HRV \(Int(hrv)) ms (Schnitt \(Int(hrvAvg)))")
+            }
+            if let rhr, let rhrAvg {
+                let d = rhr - rhrAvg
+                if d > 4 { minus += 1 } else if d < -2 { plus += 1 }
+                parts.append("Ruhepuls \(Int(rhr)) (Schnitt \(Int(rhrAvg)))")
+            }
+            guard !parts.isEmpty else { return }
+            let verdict: String
+            if minus >= 1 {
+                verdict = "Erholung eher tief"
+                recoveryIcon = "battery.25percent"
+                energy = max(energy, minus >= 2 ? 2 : 1)
+            } else if plus >= 1 {
+                verdict = "Gut erholt"
+                recoveryIcon = "battery.100percent"
+            } else {
+                verdict = "Erholung normal"
+                recoveryIcon = "battery.75percent"
+                energy = max(energy, 1)
+            }
+            recoveryText = "\(verdict): " + parts.joined(separator: ", ") + ". Schätzung aus Uhr-Daten, kein medizinischer Wert."
         }
     }
 

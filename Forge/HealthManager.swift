@@ -20,6 +20,9 @@ final class HealthManager: ObservableObject {
             HKQuantityType(.activeEnergyBurned),
             HKQuantityType(.basalEnergyBurned),
             HKQuantityType(.heartRate),
+            HKQuantityType(.heartRateVariabilitySDNN),
+            HKQuantityType(.restingHeartRate),
+            HKCategoryType(.sleepAnalysis),
             HKObjectType.workoutType()
         ]
         store.requestAuthorization(toShare: [], read: read) { [weak self] _, _ in
@@ -90,5 +93,82 @@ final class HealthManager: ObservableObject {
             DispatchQueue.main.async { done(v) }
         }
         store.execute(q)
+    }
+
+    // MARK: Schlaf, Erholung, Puls im Training
+
+    /// Schlafdauer der letzten Nacht (18 Uhr gestern bis 14 Uhr heute). Überlappende Quellen werden zusammengeführt.
+    func lastNightSleep(_ done: @escaping (TimeInterval?) -> Void) {
+        guard available else { done(nil); return }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let start = cal.date(byAdding: .hour, value: -6, to: today)!
+        let end = cal.date(byAdding: .hour, value: 14, to: today)!
+        let pred = HKQuery.predicateForSamples(withStart: start, end: end)
+        let q = HKSampleQuery(sampleType: HKCategoryType(.sleepAnalysis), predicate: pred, limit: HKObjectQueryNoLimit,
+                              sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, samples, _ in
+            let asleep = HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue)
+            let intervals = (samples as? [HKCategorySample] ?? [])
+                .filter { asleep.contains($0.value) }
+                .map { ($0.startDate, $0.endDate) }
+                .sorted { $0.0 < $1.0 }
+            var total: TimeInterval = 0
+            var current: (Date, Date)?
+            for iv in intervals {
+                if let c = current, iv.0 <= c.1 { current = (c.0, max(c.1, iv.1)) }
+                else { if let c = current { total += c.1.timeIntervalSince(c.0) }; current = iv }
+            }
+            if let c = current { total += c.1.timeIntervalSince(c.0) }
+            DispatchQueue.main.async { done(total > 0 ? total : nil) }
+        }
+        store.execute(q)
+    }
+
+    /// Erholung aus HRV und Ruhepuls: letzter Wert vs. Durchschnitt der Woche davor.
+    func recovery(_ done: @escaping (_ hrv: Double?, _ hrvAvg: Double?, _ rhr: Double?, _ rhrAvg: Double?) -> Void) {
+        guard available else { done(nil, nil, nil, nil); return }
+        let group = DispatchGroup()
+        var hrv: (Double?, Double?) = (nil, nil)
+        var rhr: (Double?, Double?) = (nil, nil)
+        func latestAndAverage(_ id: HKQuantityTypeIdentifier, unit: HKUnit, _ set: @escaping (Double?, Double?) -> Void) {
+            group.enter()
+            let start = Date().addingTimeInterval(-8 * 86400)
+            let q = HKSampleQuery(sampleType: HKQuantityType(id), predicate: HKQuery.predicateForSamples(withStart: start, end: Date()),
+                                  limit: HKObjectQueryNoLimit,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]) { _, samples, _ in
+                let values = (samples as? [HKQuantitySample] ?? []).map { $0.quantity.doubleValue(for: unit) }
+                let latest = values.first
+                let rest = values.dropFirst()
+                set(latest, rest.isEmpty ? nil : rest.reduce(0, +) / Double(rest.count))
+                group.leave()
+            }
+            store.execute(q)
+        }
+        latestAndAverage(.heartRateVariabilitySDNN, unit: .secondUnit(with: .milli)) { hrv = ($0, $1) }
+        latestAndAverage(.restingHeartRate, unit: HKUnit.count().unitDivided(by: .minute())) { rhr = ($0, $1) }
+        group.notify(queue: .main) { done(hrv.0, hrv.1, rhr.0, rhr.1) }
+    }
+
+    /// Ø-Puls, Maximalpuls und aktive Kalorien in einem Zeitfenster (z. B. während des Trainings).
+    func workoutStats(start: Date, end: Date, _ done: @escaping (_ avg: Double?, _ max: Double?, _ kcal: Double?) -> Void) {
+        guard available else { done(nil, nil, nil); return }
+        let pred = HKQuery.predicateForSamples(withStart: start, end: end)
+        let group = DispatchGroup()
+        var avg: Double?, mx: Double?, kcal: Double?
+        group.enter()
+        store.execute(HKStatisticsQuery(quantityType: HKQuantityType(.heartRate), quantitySamplePredicate: pred,
+                                        options: [.discreteAverage, .discreteMax]) { _, stats, _ in
+            let unit = HKUnit.count().unitDivided(by: .minute())
+            avg = stats?.averageQuantity()?.doubleValue(for: unit)
+            mx = stats?.maximumQuantity()?.doubleValue(for: unit)
+            group.leave()
+        })
+        group.enter()
+        store.execute(HKStatisticsQuery(quantityType: HKQuantityType(.activeEnergyBurned), quantitySamplePredicate: pred,
+                                        options: .cumulativeSum) { _, stats, _ in
+            kcal = stats?.sumQuantity()?.doubleValue(for: .kilocalorie())
+            group.leave()
+        })
+        group.notify(queue: .main) { done(avg, mx, kcal) }
     }
 }

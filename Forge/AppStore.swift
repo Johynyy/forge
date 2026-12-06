@@ -195,6 +195,13 @@ final class AppStore: ObservableObject {
     var lastSets: [String: [LoggedSet]] { Progression.lastSetsByExercise(logs) }
     var lastFeelings: [String: String] { Progression.lastFeelingByExercise(logs) }
 
+    func setHeart(avg: Double?, max: Double?, kcal: Double?, for logId: UUID) {
+        guard let i = logs.firstIndex(where: { $0.id == logId }) else { return }
+        logs[i].avgHeartRate = avg
+        logs[i].maxHeartRate = max
+        logs[i].activeEnergy = kcal
+    }
+
     func setFeeling(_ feeling: String, for logId: UUID) {
         if let i = logs.firstIndex(where: { $0.id == logId }) { logs[i].feeling = feeling }
     }
