@@ -53,6 +53,11 @@ struct RootView: View {
                 .tabItem { Label("Profil", systemImage: "person.fill") }.tag(4)
         }
         .id(accentChoice)
+        .onAppear {
+            // Nur für automatische Screenshots: Link-Import ohne iOS-Abfrage testen.
+            if DemoData.isEnabled, let link = UserDefaults.standard.string(forKey: "demoFoodLink"),
+               let i = FoodImport.parse(text: link) { tab = 2; foodImport = i }
+        }
         .onOpenURL { url in
             if let i = FoodImport.parse(url: url) { tab = 2; foodImport = i } else { badLink = true }
         }
