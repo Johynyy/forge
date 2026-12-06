@@ -8,7 +8,7 @@ enum Reminders {
     static func apply(_ s: AppSettings) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ids)
-        guard s.mealReminder || s.trainingReminder || s.weeklyReport else { return }
+        guard s.mealReminder || s.trainingReminder || s.weeklyReport, !DemoData.isEnabled else { return }
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             if s.mealReminder {
