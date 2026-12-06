@@ -117,6 +117,7 @@ final class AppStore: ObservableObject {
             seeded = true
         }
         migratePlansToMachines()
+        migrateAddAbs()
         if DemoData.isEnabled {
             plans = SamplePlans.all
             logs = DemoData.logs(for: plans, custom: customExercises)
@@ -148,6 +149,29 @@ final class AppStore: ObservableObject {
         UserDefaults.standard.set(true, forKey: key)
     }
 
+    /// Einmalig: Ganzkörper mit Bauch. Plan A: Beinstrecker → Kabelcrunches, Plan C: Beinbeuger liegend → Crunch-Maschine.
+    private func migrateAddAbs() {
+        let key = "migration-abs-v1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let swaps: [String: (id: String, inc: Double?)] = [
+            "beinstrecker-maschine": ("kabelcrunches-kniend", nil),
+            "beinbeuger-liegend": ("crunch-maschine", 2.5)
+        ]
+        for p in plans.indices {
+            for e in plans[p].exercises.indices {
+                if let swap = swaps[plans[p].exercises[e].exerciseId] {
+                    plans[p].exercises[e].exerciseId = swap.id
+                    plans[p].exercises[e].increment = swap.inc
+                    plans[p].exercises[e].sets = 3
+                    plans[p].exercises[e].repMin = 10
+                    plans[p].exercises[e].repMax = 15
+                    plans[p].exercises[e].restSeconds = 60
+                }
+            }
+        }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
     private func changed() {
         guard !loading, !DemoData.isEnabled else { return }
         save()
@@ -169,6 +193,11 @@ final class AppStore: ObservableObject {
 
     var sortedLogs: [WorkoutLog] { logs.sorted { $0.start > $1.start } }
     var lastSets: [String: [LoggedSet]] { Progression.lastSetsByExercise(logs) }
+    var lastFeelings: [String: String] { Progression.lastFeelingByExercise(logs) }
+
+    func setFeeling(_ feeling: String, for logId: UUID) {
+        if let i = logs.firstIndex(where: { $0.id == logId }) { logs[i].feeling = feeling }
+    }
 
     func addLog(_ log: WorkoutLog) {
         guard !logs.contains(where: { $0.id == log.id }) else { return }

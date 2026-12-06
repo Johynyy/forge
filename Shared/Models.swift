@@ -214,6 +214,10 @@ struct WorkoutLog: Identifiable, Codable, Hashable {
     var maxHeartRate: Double? = nil
     var activeEnergy: Double? = nil
     var source: String = "phone"
+    /// Gefühl nach dem Training: "leicht", "passt" oder "schwer".
+    var feeling: String? = nil
+    /// Tagesform vor dem Training: "top", "normal" oder "leicht" (leichter Tag).
+    var readiness: String? = nil
 
     var duration: TimeInterval { end.timeIntervalSince(start) }
     var volume: Double {

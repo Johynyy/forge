@@ -125,9 +125,8 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let storageKey = "accentChoice"
-    static var current: AccentChoice {
-        AccentChoice(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .limette
-    }
+    /// Fest auf Limette (die Farbauswahl wurde wieder entfernt).
+    static var current: AccentChoice { .limette }
 
     var name: String {
         switch self {

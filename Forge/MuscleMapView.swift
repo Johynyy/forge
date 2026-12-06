@@ -8,34 +8,33 @@ struct MuscleMapView: View {
     var showLegend = true
 
     /// Welche Muskeln eine Form im Bild darstellt (es zählt der höchste Wert).
-    private static let mapping: [String: [Muscle]] = [
-        "CHEST": [.brust],
-        "OBLIQUES": [.seitBauch],
-        "ABS": [.bauch],
-        "BICEPS": [.bizeps],
-        "TRICEPS": [.trizeps],
-        "NECK": [.trapez],
-        "TRAPEZIUS": [.trapez],
-        "FRONT_DELTOIDS": [.schulterVorne, .schulterSeite],
-        "BACK_DELTOIDS": [.schulterHinten, .schulterSeite],
-        "UPPER_BACK": [.latissimus, .obererRuecken],
-        "LOWER_BACK": [.untererRuecken],
-        "FOREARM": [.unterarme],
-        "QUADRICEPS": [.quadrizeps],
-        "HAMSTRING": [.beinbizeps],
-        "GLUTEAL": [.gesaess, .abduktoren],
-        "ABDUCTORS": [.adduktoren],
-        "ABDUCTOR": [.adduktoren],
-        "CALVES": [.waden],
-        "LEFT_SOLEUS": [.waden],
-        "RIGHT_SOLEUS": [.waden]
-    ]
+    /// Die Schulter vorne zeigt vordere + seitliche, hinten hintere + seitliche Schulter.
+    private static func muscles(for key: String, front: Bool) -> [Muscle]? {
+        switch key {
+        case "chest": return [.brust]
+        case "abs": return [.bauch]
+        case "obliques": return [.seitBauch]
+        case "biceps": return [.bizeps]
+        case "triceps": return [.trizeps]
+        case "forearm": return [.unterarme]
+        case "deltoids": return front ? [.schulterVorne, .schulterSeite] : [.schulterHinten, .schulterSeite]
+        case "trapezius": return [.trapez]
+        case "upper-back": return [.latissimus, .obererRuecken]
+        case "lower-back": return [.untererRuecken]
+        case "gluteal": return [.gesaess, .abduktoren]
+        case "quadriceps": return [.quadrizeps]
+        case "hamstring": return [.beinbizeps]
+        case "adductors": return [.adduktoren]
+        case "calves": return [.waden]
+        default: return nil // Kopf, Haare, Hals, Hände, Füsse, Knie, Schienbein
+        }
+    }
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 16) {
-                figure(BodyMapData.front, label: "VORNE")
-                figure(BodyMapData.back, label: "HINTEN")
+                figure(BodyMapData.front, front: true, label: "VORNE")
+                figure(BodyMapData.back, front: false, label: "HINTEN")
             }
             if showLegend {
                 HStack(spacing: 8) {
@@ -48,11 +47,12 @@ struct MuscleMapView: View {
         }
     }
 
-    private func figure(_ shapes: [BodyMapData.Shape], label: String) -> some View {
+    private func figure(_ shapes: [BodyMapData.Shape], front: Bool, label: String) -> some View {
         VStack(spacing: 6) {
             Canvas { ctx, size in
-                let scale = min(size.width / 100, size.height / 200)
-                ctx.translateBy(x: (size.width - 100 * scale) / 2, y: 0)
+                let w = BodyMapData.width, h = BodyMapData.height
+                let scale = min(size.width / w, size.height / h)
+                ctx.translateBy(x: (size.width - w * scale) / 2, y: 0)
                 ctx.scaleBy(x: scale, y: scale)
                 for shape in shapes {
                     var path = Path()
@@ -65,7 +65,7 @@ struct MuscleMapView: View {
                         i += 2
                     }
                     path.closeSubpath()
-                    ctx.fill(path, with: .color(color(for: shape.key)))
+                    ctx.fill(path, with: .color(color(for: shape.key, front: front)))
                 }
             }
             .aspectRatio(0.5, contentMode: .fit)
@@ -74,10 +74,10 @@ struct MuscleMapView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func color(for key: String) -> Color {
-        guard let muscles = Self.mapping[key] else { return Color.primary.opacity(0.08) } // Kopf, Knie
+    private func color(for key: String, front: Bool) -> Color {
+        guard let muscles = Self.muscles(for: key, front: front) else { return Color.primary.opacity(0.10) }
         let v = muscles.map { values[$0] ?? 0 }.max() ?? 0
-        guard v > 0 else { return Color.primary.opacity(0.14) }
+        guard v > 0 else { return Color.primary.opacity(0.20) }
         return Self.heat(min(1, v / max(maxValue, 0.01)))
     }
 

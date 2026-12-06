@@ -13,8 +13,11 @@ struct PhoneWorkoutView: View {
     @State private var info: Exercise?
     @State private var finished: WorkoutLog?
 
-    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]]) {
-        _model = StateObject(wrappedValue: WorkoutSessionModel(plan: plan, custom: custom, lastSets: lastSets))
+    /// Kurzer Check vor dem Training (nicht im Screenshot-Modus).
+    @State private var showCheckIn = !(DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoWorkout"))
+
+    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]], feelings: [String: String] = [:]) {
+        _model = StateObject(wrappedValue: WorkoutSessionModel(plan: plan, custom: custom, lastSets: lastSets, feelings: feelings))
     }
 
     private var color: Color { PlanPalette.color(store.planIndex(model.planId)) }
@@ -24,7 +27,15 @@ struct PhoneWorkoutView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             if let finished {
-                WorkoutSummaryView(log: finished, color: color) { dismiss() }
+                WorkoutSummaryView(log: finished, color: color) { feeling in
+                    if let feeling { store.setFeeling(feeling, for: finished.id) }
+                    dismiss()
+                }
+            } else if showCheckIn {
+                CheckInView(planName: model.planName, color: color, onColor: onColor) { easyDay, readiness in
+                    if easyDay { model.applyEasyDay() } else { model.readiness = readiness }
+                    withAnimation { showCheckIn = false }
+                } onCancel: { dismiss() }
             } else {
                 VStack(spacing: 0) {
                     header
@@ -492,7 +503,9 @@ struct WorkoutOverviewSheet: View {
 struct WorkoutSummaryView: View {
     let log: WorkoutLog
     let color: Color
-    var onDone: () -> Void
+    /// Rückgabe: Gefühl ("leicht", "passt", "schwer") oder nil.
+    var onDone: (String?) -> Void
+    @State private var feeling: String?
 
     var body: some View {
         ZStack {
@@ -508,13 +521,42 @@ struct WorkoutSummaryView: View {
                     tile("\(log.workSetCount)", "Sätze")
                     tile(Fmt.number(log.volume), "kg bewegt")
                 }
-                Text("Beim nächsten Mal schlägt FORGE dir passende Gewichte vor.")
-                    .font(.app(14)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("WIE WAR'S?").font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        feelingButton("leicht", "Zu leicht", "hare.fill")
+                        feelingButton("passt", "Genau richtig", "hand.thumbsup.fill")
+                        feelingButton("schwer", "Zu schwer", "tortoise.fill")
+                    }
+                    Text(feelingText).font(.app(13)).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Button("Fertig", action: onDone).buttonStyle(AccentButtonStyle())
+                Button("Fertig") { onDone(feeling) }.buttonStyle(AccentButtonStyle())
             }
             .padding(24)
         }
+    }
+
+    private var feelingText: String {
+        switch feeling {
+        case "leicht": return "Beim nächsten Mal steigert FORGE schneller, sobald du im Wdh-Bereich bist."
+        case "schwer": return "Beim nächsten Mal bleibt das Gewicht gleich, bis es sich besser anfühlt."
+        case "passt": return "Perfekt. Es geht weiter wie geplant."
+        default: return "Deine Antwort passt die Gewichte fürs nächste Mal an."
+        }
+    }
+
+    private func feelingButton(_ value: String, _ label: String, _ icon: String) -> some View {
+        Button { feeling = value } label: {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 18, weight: .bold))
+                Text(label).font(.app(12, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(feeling == value ? Theme.onAccent : .primary)
+            .frame(maxWidth: .infinity).padding(.vertical, 12)
+            .background(feeling == value ? color : Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func tile(_ v: String, _ l: String) -> some View {
@@ -549,5 +591,93 @@ enum RestNotification {
 
     static func cancel() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+    }
+}
+
+
+// MARK: - Check vor dem Training
+
+/// Drei kurze Fragen. Bei schlechter Tagesform schlägt FORGE einen leichteren Tag vor.
+struct CheckInView: View {
+    let planName: String
+    let color: Color
+    let onColor: Color
+    var onStart: (_ easyDay: Bool, _ readiness: String) -> Void
+    var onCancel: () -> Void
+
+    @State private var soreness = 0   // 0 keiner, 1 leicht, 2 stark
+    @State private var sleep = 0      // 0 gut, 1 okay, 2 schlecht
+    @State private var energy = 0     // 0 top, 1 normal, 2 müde
+    @State private var acceptEasy = true
+
+    private var score: Int { soreness + sleep + energy }
+    private var suggestEasy: Bool { score >= 4 || soreness == 2 && score >= 3 }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack {
+                    Button { onCancel() } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
+                            .frame(width: 40, height: 40).cardStyle(radius: 20)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(planName.uppercased()).font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
+                    HeadlineText(text: "Wie geht's dir heute?", size: 30)
+                }
+                question("Muskelkater?", ["Keiner", "Leicht", "Stark"], $soreness)
+                question("Wie hast du geschlafen?", ["Gut", "Okay", "Schlecht"], $sleep)
+                question("Energie?", ["Top", "Normal", "Müde"], $energy)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    if suggestEasy {
+                        Label("Heute lieber ein leichter Tag", systemImage: "leaf.fill").font(.app(16, .bold))
+                        Text("−10 % Gewicht und ein Satz weniger pro Übung. Muskeln wachsen in der Erholung, nicht nur im Training.")
+                            .font(.app(13)).foregroundStyle(.secondary)
+                        Toggle("Leichter Tag", isOn: $acceptEasy).font(.app(15, .bold)).tint(color)
+                    } else if score == 0 {
+                        Label("Top in Form!", systemImage: "bolt.fill").font(.app(16, .bold))
+                        Text("Heute ist ein guter Tag für neue Rekorde. Versuch das obere Ende der Wiederholungen.")
+                            .font(.app(13)).foregroundStyle(.secondary)
+                    } else {
+                        Label("Alles normal", systemImage: "checkmark.circle.fill").font(.app(16, .bold))
+                        Text("Training wie geplant.").font(.app(13)).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading).cardStyle()
+
+                Button {
+                    let easy = suggestEasy && acceptEasy
+                    onStart(easy, easy ? "leicht" : (score == 0 ? "top" : "normal"))
+                } label: {
+                    Label("Los geht's", systemImage: "play.fill")
+                        .font(.app(18, .bold)).foregroundStyle(onColor)
+                        .frame(maxWidth: .infinity).padding(.vertical, 17)
+                        .background(color, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(20)
+        }
+    }
+
+    private func question(_ title: String, _ options: [String], _ value: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.app(16, .bold))
+            HStack(spacing: 8) {
+                ForEach(options.indices, id: \.self) { i in
+                    Button { value.wrappedValue = i } label: {
+                        Text(options[i]).font(.app(14, .bold))
+                            .foregroundStyle(value.wrappedValue == i ? onColor : .primary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .background(value.wrappedValue == i ? color : Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }

@@ -43,5 +43,5 @@ Mac öffnen → iPhone verbinden → in Xcode **▶︎**. Daten bleiben erhalten
   Jede Zuordnung wurde einzeln geprüft.
 - KI-Schätzungen von Kalorien und Körperfett sind ungefähre Werte.
 - Körperfotos bleiben nur auf dem iPhone.
-- Muskelformen: «react-body-highlighter» (github.com/GV79/react-body-highlighter), MIT License, © 2020 GV79.
+- Muskelformen: «react-native-body-highlighter» (github.com/HichamELBSI/react-native-body-highlighter), MIT License, © 2022 ELABBASSI Hicham.
 - `scripts/gen_pbxproj.py` erzeugt die Xcode-Projektdatei.

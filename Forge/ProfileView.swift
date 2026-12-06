@@ -134,28 +134,6 @@ struct ProfileView: View {
                             .font(.app(12)).foregroundStyle(.secondary)
                     }
 
-                    // Design
-                    Card {
-                        SectionTitle(text: "Design · Farbe")
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
-                            ForEach(AccentChoice.allCases) { c in
-                                Button { accentChoice = c.rawValue } label: {
-                                    VStack(spacing: 6) {
-                                        ZStack {
-                                            Circle().fill(c.color).frame(width: 40, height: 40)
-                                            if accentChoice == c.rawValue {
-                                                Image(systemName: "checkmark").font(.system(size: 15, weight: .black)).foregroundStyle(c.onColor)
-                                            }
-                                        }
-                                        .overlay(Circle().stroke(Color.primary.opacity(accentChoice == c.rawValue ? 0.9 : 0), lineWidth: 2).padding(-4))
-                                        Text(c.name).font(.app(11, .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
                     // Körper-Check
                     NavigationLink { BodyScanListView() } label: {
                         HStack(spacing: 14) {

@@ -16,13 +16,17 @@ enum Progression {
     /// Doppelte Progression:
     /// 1. Gleiches Gewicht, bis in allen Arbeitssätzen das obere Ende des Wdh-Bereichs erreicht ist.
     /// 2. Dann Gewicht um den Gewichtssprung erhöhen und wieder unten im Wdh-Bereich starten.
-    static func suggest(planExercise pe: PlanExercise, exercise: Exercise?, lastSets: [LoggedSet]?) -> SetSuggestion? {
+    /// `feeling` = Rückmeldung nach dem letzten Training mit dieser Übung:
+    /// "leicht" → schon steigern, wenn alle Sätze im Wdh-Bereich waren; "schwer" → Gewicht halten.
+    static func suggest(planExercise pe: PlanExercise, exercise: Exercise?, lastSets: [LoggedSet]?, feeling: String? = nil) -> SetSuggestion? {
         guard let last = lastSets else { return nil }
         let work = last.filter { $0.completed && $0.type == .normal }
         guard let top = work.map(\.weight).max() else { return nil }
         let atTop = work.filter { $0.weight == top }
         let inc = pe.increment ?? exercise?.equipment.defaultIncrement ?? 2.5
-        if atTop.count >= pe.sets && atTop.allSatisfy({ $0.reps >= pe.repMax }) {
+        let reachedTop = atTop.count >= pe.sets && atTop.allSatisfy({ $0.reps >= pe.repMax })
+        let easyEnough = feeling == "leicht" && atTop.count >= pe.sets && atTop.allSatisfy({ $0.reps >= pe.repMin })
+        if feeling != "schwer" && (reachedTop || easyEnough) {
             return SetSuggestion(weight: top + inc, reps: pe.repMin, increased: true)
         }
         let minReps = atTop.map(\.reps).min() ?? pe.repMin
@@ -66,6 +70,17 @@ enum Progression {
             }
         }
         return result
+    }
+
+    /// Gefühl des letzten Trainings je Übung.
+    static func lastFeelingByExercise(_ logs: [WorkoutLog]) -> [String: String] {
+        var result: [String: String] = [:]
+        for log in logs.sorted(by: { $0.start > $1.start }) {
+            for ex in log.exercises where result[ex.exerciseId] == nil {
+                if let f = log.feeling { result[ex.exerciseId] = f } else { result[ex.exerciseId] = "" }
+            }
+        }
+        return result.filter { !$0.value.isEmpty }
     }
 
     /// Sätze pro Muskel (Hauptmuskel = 1, Nebenmuskel = 0.5).

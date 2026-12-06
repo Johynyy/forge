@@ -205,7 +205,7 @@ struct PlanDetailView: View {
                     }
                 }
                 .sheet(item: $info) { ExerciseInfoView(exercise: $0) }
-                .fullScreenCover(item: $running) { PhoneWorkoutView(plan: $0, custom: store.customExercises, lastSets: store.lastSets) }
+                .fullScreenCover(item: $running) { PhoneWorkoutView(plan: $0, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings) }
             } else {
                 EmptyState(icon: "trash", title: "Plan gelöscht", text: "")
             }

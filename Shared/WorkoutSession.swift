@@ -34,14 +34,18 @@ final class WorkoutSessionModel: ObservableObject {
     @Published var restEnd: Date?
     @Published var restTotal: Int = 0
 
-    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]]) {
+    /// Tagesform ("top", "normal", "leicht").
+    @Published var readiness: String?
+
+    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]], feelings: [String: String] = [:]) {
         planId = plan.id
         planName = plan.name
         start = Date()
         exercises = plan.exercises.map { pe in
             let ex = ExerciseLibrary.exercise(pe.exerciseId, custom: custom)
             let inc = pe.increment ?? ex?.equipment.defaultIncrement ?? 2.5
-            let suggestion = Progression.suggest(planExercise: pe, exercise: ex, lastSets: lastSets[pe.exerciseId])
+            let suggestion = Progression.suggest(planExercise: pe, exercise: ex, lastSets: lastSets[pe.exerciseId],
+                                                 feeling: feelings[pe.exerciseId])
             let workWeight = suggestion?.weight ?? 0
             let workReps = suggestion?.reps ?? pe.repMin
             var sets: [DraftSet] = Progression.warmups(count: pe.warmupSets, workWeight: workWeight, increment: inc)
@@ -58,6 +62,22 @@ final class WorkoutSessionModel: ObservableObject {
                                  restSeconds: pe.restSeconds, repMin: pe.repMin, repMax: pe.repMax,
                                  increment: inc, suggestionNote: note, sets: sets)
         }
+    }
+
+    /// Leichter Tag: Gewichte −10 % (gerundet) und ein Arbeitssatz weniger pro Übung (mind. 2 bleiben).
+    func applyEasyDay() {
+        for e in exercises.indices {
+            let inc = max(exercises[e].increment, 0.5)
+            for s in exercises[e].sets.indices where !exercises[e].sets[s].done {
+                let w = exercises[e].sets[s].weight
+                exercises[e].sets[s].weight = max(0, (w * 0.9 / inc).rounded() * inc)
+            }
+            let normals = exercises[e].sets.indices.filter { exercises[e].sets[$0].type == .normal && !exercises[e].sets[$0].done }
+            if normals.count > 2, let last = normals.last { exercises[e].sets.remove(at: last) }
+            exercises[e].suggestionNote = "Leichter Tag"
+        }
+        readiness = "leicht"
+        moveToNextOpen()
     }
 
     var totalSets: Int { exercises.reduce(0) { $0 + $1.sets.count } }
@@ -145,6 +165,7 @@ final class WorkoutSessionModel: ObservableObject {
             return sets.isEmpty ? nil : LoggedExercise(exerciseId: ex.exerciseId, sets: sets)
         }
         return WorkoutLog(planId: planId, planName: planName, start: start, end: end, exercises: logged,
-                          avgHeartRate: avgHR, maxHeartRate: maxHR, activeEnergy: energy, source: source)
+                          avgHeartRate: avgHR, maxHeartRate: maxHR, activeEnergy: energy, source: source,
+                          readiness: readiness)
     }
 }
