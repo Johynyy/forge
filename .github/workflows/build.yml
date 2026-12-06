@@ -130,6 +130,15 @@ jobs:
             sleep 14
             xcrun simctl io "$UDID" screenshot "shots/light-$extra.png"
           done
+          # Essen per Link (wie von Claude): App starten, dann forge://essen öffnen
+          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" dd/Build/Products/Debug-iphonesimulator/Forge.app/Info.plist
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          sleep 3
+          xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0
+          sleep 10
+          xcrun simctl openurl "$UDID" "forge://essen?titel=Pasta%20Bolognese&mahlzeit=abend&sicher=mittel&info=Gesch%C3%A4tzt%20aus%20Foto&item=Spaghetti;440;15;86;3;150&item=Bolognese-Sauce;260;16;9;18;180&item=Parmesan;40;4;0;3;10"
+          sleep 6
+          xcrun simctl io "$UDID" screenshot "shots/light-foodlink.png"
           ls -la shots
 
       - name: Absturzprotokolle ausgeben

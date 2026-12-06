@@ -36,6 +36,9 @@ struct AddFoodView: View {
     @State var meal: MealType
     /// Zum Bearbeiten eines bestehenden Eintrags.
     var existing: FoodEntry? = nil
+    /// Von aussen übernommen (Link von Claude).
+    var imported: FoodImport? = nil
+    @State private var pasteError = false
 
     @State private var image: UIImage?
     @State private var pickerItem: PhotosPickerItem?
@@ -106,6 +109,8 @@ struct AddFoodView: View {
                     title = e.title; items = e.items; baseItems = e.items
                     confidence = e.confidence; note = e.note
                     image = FoodPhotos.load(e.photo)
+                } else if let imported {
+                    useImport(imported)
                 }
             }
         }
@@ -155,6 +160,22 @@ struct AddFoodView: View {
                     }
                 }
             }
+        }
+
+        // Von Claude geschätzt: Link kopieren und hier einfügen.
+        VStack(alignment: .leading, spacing: 8) {
+            PasteButton(payloadType: String.self) { strings in
+                let found = strings.lazy.compactMap { FoodImport.parse(text: $0) }.first
+                DispatchQueue.main.async {
+                    if let found { useImport(found) } else { pasteError = true }
+                }
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonBorderShape(.capsule)
+            .tint(Theme.accent)
+            Text(pasteError ? "Kein FORGE-Link gefunden. Kopiere den ganzen Link, der mit forge://essen beginnt."
+                            : "Foto an Claude schicken, Link kopieren, hier einfügen.")
+                .font(.app(12)).foregroundStyle(pasteError ? Theme.protein : .secondary)
         }
 
         // Einfaches Formular: Name + Kalorien, Nährwerte optional.
@@ -342,6 +363,17 @@ struct AddFoodView: View {
             i.macros = Macros(kcal: b.macros.kcal * f, protein: b.macros.protein * f, carbs: b.macros.carbs * f, fat: b.macros.fat * f)
             return i
         }
+    }
+
+    private func useImport(_ i: FoodImport) {
+        pasteError = false
+        title = i.title
+        items = i.items
+        baseItems = i.items
+        portion = 1
+        confidence = i.confidence
+        note = i.note ?? "Von Claude geschätzt. Passe die Portion an, falls nötig."
+        if let m = i.meal { meal = m }
     }
 
     private func useRecent(_ e: FoodEntry) {

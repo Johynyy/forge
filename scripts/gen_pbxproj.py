@@ -40,6 +40,7 @@ def ios_settings(debug):
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Forge-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = FORGE;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_NSCameraUsageDescription = "FORGE nutzt die Kamera, um Fotos von deinem Essen zu machen.";

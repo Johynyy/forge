@@ -33,6 +33,9 @@ struct ForgeApp: App {
 struct RootView: View {
     /// Start-Tab per Startargument `-startTab N` (für automatische Screenshots).
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
+    /// Essen, das per forge://essen-Link geöffnet wurde.
+    @State private var foodImport: FoodImport?
+    @State private var badLink = false
     /// Bei Farbwechsel wird die ganze Oberfläche neu gezeichnet.
     @AppStorage(AccentChoice.storageKey) private var accentChoice = AccentChoice.limette.rawValue
 
@@ -50,5 +53,16 @@ struct RootView: View {
                 .tabItem { Label("Profil", systemImage: "person.fill") }.tag(4)
         }
         .id(accentChoice)
+        .onOpenURL { url in
+            if let i = FoodImport.parse(url: url) { tab = 2; foodImport = i } else { badLink = true }
+        }
+        .sheet(item: $foodImport) { i in
+            AddFoodView(day: Date(), meal: i.meal ?? .forNow, imported: i)
+        }
+        .alert("Link nicht lesbar", isPresented: $badLink) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Der Link enthält kein Essen im FORGE-Format.")
+        }
     }
 }
