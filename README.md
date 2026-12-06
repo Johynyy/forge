@@ -37,6 +37,10 @@ Mac öffnen → iPhone verbinden → in Xcode **▶︎**. Daten bleiben erhalten
 - Finger nach rechts wischen: Puls, Zeit, Kalorien, Beenden. Nach links: Übungsliste.
 - **Zifferblatt:** Zifferblatt lange drücken → Bearbeiten → Komplikationen → **FORGE**.
 
+## Essen mit Claude eintragen
+
+Foto an Claude schicken, Link `forge://essen?...` antippen oder in FORGE einfügen. Details: [docs/essen-mit-claude.md](docs/essen-mit-claude.md)
+
 ## Hinweise
 
 - Übungsbilder: «Free Exercise DB» (github.com/yuhonas/free-exercise-db), gemeinfrei (Unlicense).
