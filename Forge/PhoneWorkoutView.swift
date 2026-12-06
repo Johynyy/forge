@@ -55,7 +55,7 @@ struct PhoneWorkoutView: View {
                     bottomBar
                 }
                 if model.restEnd != nil {
-                    RestOverlay(model: model, color: color, onColor: onColor)
+                    RestOverlay(model: model, color: color, onColor: onColor, health: health)
                         .transition(.opacity.combined(with: .scale(scale: 1.04)))
                         .zIndex(1)
                 }
@@ -76,6 +76,7 @@ struct PhoneWorkoutView: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            health.startLiveHeart(since: model.start)
             // Nur für automatische Screenshots im Simulator: ersten Satz abschliessen → Pause.
             if DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoRest") && model.doneSets == 0 {
                 model.complete(exercise: 0, set: model.currentSet)
@@ -83,6 +84,7 @@ struct PhoneWorkoutView: View {
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            health.stopLiveHeart()
             RestNotification.cancel()
             RestActivityController.end()
         }
@@ -111,8 +113,11 @@ struct PhoneWorkoutView: View {
             VStack(spacing: 1) {
                 Text(model.planName).font(.app(15, .bold))
                 TimelineView(.periodic(from: model.start, by: 1)) { ctx in
-                    Text(Fmt.duration(ctx.date.timeIntervalSince(model.start)))
-                        .font(.app(13)).monospacedDigit().foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Text(Fmt.duration(ctx.date.timeIntervalSince(model.start)))
+                            .font(.app(13)).monospacedDigit().foregroundStyle(.secondary)
+                        LiveHeartBadge(now: ctx.date)
+                    }
                 }
             }
             Spacer()
@@ -336,6 +341,7 @@ struct PhoneWorkoutView: View {
         if log.exercises.isEmpty { dismiss(); return }
         store.addLog(log)
         withAnimation { finished = log }
+        health.stopLiveHeart()
         loadHeart(for: log, retry: true)
     }
 
@@ -369,6 +375,7 @@ struct RestOverlay: View {
     @ObservedObject var model: WorkoutSessionModel
     let color: Color
     let onColor: Color
+    @ObservedObject var health: HealthManager
 
     var body: some View {
         ZStack {
@@ -382,6 +389,7 @@ struct RestOverlay: View {
                     Spacer()
                     Text(left > 0 ? "PAUSE" : "LOS GEHT'S")
                         .font(.app(15, .bold)).tracking(3).foregroundStyle(.white.opacity(0.7))
+                    LiveHeartBadge(now: ctx.date, size: 20).environmentObject(health).colorScheme(.dark)
                     ZStack {
                         Circle().stroke(Color.white.opacity(0.1), lineWidth: 14)
                         Circle().trim(from: 0, to: progress)
@@ -795,6 +803,34 @@ struct CheckInView: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+}
+
+
+// MARK: - Live-Puls
+
+/// Zeigt den aktuellen Puls. Ist der Wert älter als 2 Minuten, steht dabei, wie alt er ist,
+/// damit kein alter Wert als „jetzt“ erscheint.
+struct LiveHeartBadge: View {
+    @EnvironmentObject var health: HealthManager
+    var now: Date
+    var size: CGFloat = 13
+
+    var body: some View {
+        if let bpm = health.liveHeartRate, let date = health.liveHeartDate {
+            let age = now.timeIntervalSince(date)
+            HStack(spacing: 4) {
+                Image(systemName: "heart.fill")
+                    .foregroundStyle(.red)
+                    .symbolEffect(.pulse, isActive: age < 120)
+                Text("\(Int(bpm))").monospacedDigit()
+                if age >= 120 {
+                    Text("vor \(Int(age / 60)) min").foregroundStyle(.secondary)
+                }
+            }
+            .font(.app(size, .bold))
+            .opacity(age >= 600 ? 0.5 : 1)
         }
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import WatchKit
+import WatchConnectivity
 
 /// Startet ein echtes Apple-Workout (Krafttraining): Puls und Kalorien live,
 /// Speicherung in Apple Health und in den Fitness-Ringen.
@@ -100,11 +101,22 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
                     self.heartRate = now
                     self.averageHeartRate = avg
                     self.maxHeartRate = mx
+                    self.sendLiveHeartRate(now)
                 }
             } else if qt == HKQuantityType(.activeEnergyBurned) {
                 let kcal = stats.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
                 DispatchQueue.main.async { self.activeEnergy = kcal }
             }
         }
+    }
+
+    /// Puls live ans Handy schicken, wenn es erreichbar ist (höchstens alle 3 Sekunden).
+    private var lastHeartSend = Date.distantPast
+    private func sendLiveHeartRate(_ bpm: Double) {
+        guard bpm > 0, Date().timeIntervalSince(lastHeartSend) > 3,
+              WCSession.isSupported(), WCSession.default.activationState == .activated,
+              WCSession.default.isReachable else { return }
+        lastHeartSend = Date()
+        WCSession.default.sendMessage(["hr": bpm], replyHandler: nil, errorHandler: nil)
     }
 }

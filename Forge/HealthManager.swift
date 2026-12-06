@@ -171,4 +171,60 @@ final class HealthManager: ObservableObject {
         })
         group.notify(queue: .main) { done(avg, mx, kcal) }
     }
+
+    // MARK: Live-Puls während des Trainings
+
+    /// Letzter Pulswert und wann er gemessen wurde.
+    @Published var liveHeartRate: Double?
+    @Published var liveHeartDate: Date?
+    /// "Uhr-App" = live von FORGE auf der Uhr, "Apple Health" = von der Uhr über Health (kann verzögert sein).
+    @Published var liveHeartSource: String?
+    private var liveQuery: HKAnchoredObjectQuery?
+    private var liveObserver: NSObjectProtocol?
+
+    func startLiveHeart(since start: Date) {
+        stopLiveHeart()
+        if DemoData.isEnabled { liveHeartRate = 128; liveHeartDate = Date(); liveHeartSource = "Apple Health"; return }
+        liveObserver = NotificationCenter.default.addObserver(forName: .forgeLiveHeartRate, object: nil, queue: .main) { [weak self] n in
+            guard let hr = n.userInfo?["hr"] as? Double else { return }
+            self?.liveHeartRate = hr
+            self?.liveHeartDate = Date()
+            self?.liveHeartSource = "Uhr-App"
+        }
+        guard available else { return }
+        // Letzte 10 Minuten vor Start mitnehmen, damit sofort ein Wert da ist.
+        let pred = HKQuery.predicateForSamples(withStart: start.addingTimeInterval(-600), end: nil)
+        let handler: (HKAnchoredObjectQuery, [HKSample]?, [HKDeletedObject]?, HKQueryAnchor?, Error?) -> Void = { [weak self] _, samples, _, _, _ in
+            guard let latest = (samples as? [HKQuantitySample])?.max(by: { $0.endDate < $1.endDate }) else { return }
+            let bpm = latest.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // Werte von der FORGE-Uhr-App haben Vorrang, solange sie frisch sind.
+                if self.liveHeartSource == "Uhr-App", let d = self.liveHeartDate, Date().timeIntervalSince(d) < 20 { return }
+                if let d = self.liveHeartDate, latest.endDate < d { return }
+                self.liveHeartRate = bpm
+                self.liveHeartDate = latest.endDate
+                self.liveHeartSource = "Apple Health"
+            }
+        }
+        let q = HKAnchoredObjectQuery(type: HKQuantityType(.heartRate), predicate: pred, anchor: nil,
+                                      limit: HKObjectQueryNoLimit, resultsHandler: handler)
+        q.updateHandler = handler
+        liveQuery = q
+        store.execute(q)
+    }
+
+    func stopLiveHeart() {
+        if let q = liveQuery { store.stop(q) }
+        liveQuery = nil
+        if let o = liveObserver { NotificationCenter.default.removeObserver(o) }
+        liveObserver = nil
+        liveHeartRate = nil
+        liveHeartDate = nil
+        liveHeartSource = nil
+    }
+}
+
+extension Notification.Name {
+    static let forgeLiveHeartRate = Notification.Name("forgeLiveHeartRate")
 }

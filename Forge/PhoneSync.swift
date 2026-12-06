@@ -41,5 +41,8 @@ final class PhoneSync: NSObject, WCSessionDelegate {
         if message["request"] as? String == "context" {
             DispatchQueue.main.async { self.push() }
         }
+        if let hr = message["hr"] as? Double {
+            NotificationCenter.default.post(name: .forgeLiveHeartRate, object: nil, userInfo: ["hr": hr])
+        }
     }
 }
