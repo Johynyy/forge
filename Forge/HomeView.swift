@@ -32,6 +32,28 @@ struct HomeView: View {
                         }
                     }
 
+                    if store.isDeloadActive {
+                        Card {
+                            Label("Lockere Woche läuft", systemImage: "leaf.fill").font(.app(17, .bold))
+                            Text("Bis \(Fmt.dayFormatter.string(from: store.settings.deloadUntil ?? Date())): −10 % Gewicht und etwa halb so viele Sätze. Deine Steigerung wird dadurch nicht zurückgesetzt.")
+                                .font(.app(13)).foregroundStyle(.secondary)
+                            Button("Lockere Woche beenden") { store.endDeload() }
+                                .font(.app(14, .bold))
+                        }
+                    } else if store.shouldSuggestDeload {
+                        Card {
+                            Label("Zeit für eine lockere Woche?", systemImage: "leaf.fill").font(.app(17, .bold))
+                            Text("Du trainierst seit \(store.weeksSinceDeload) Wochen am Stück. Eine Woche mit weniger Gewicht und Sätzen gibt Gelenken und Körper Erholung. Danach bist du meistens stärker als vorher.")
+                                .font(.app(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 10) {
+                                Button { store.startDeload() } label: { Text("Starten") }
+                                    .buttonStyle(AccentButtonStyle())
+                                Button { store.snoozeDeload() } label: { Text("Später") }
+                                    .buttonStyle(OutlineButtonStyle())
+                            }
+                        }
+                    }
+
                     if showReportCard {
                         Button { showReport = true } label: {
                             HStack(spacing: 14) {
@@ -142,7 +164,8 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showReport) { WeeklyReportView() }
             .fullScreenCover(item: $activePlan) { plan in
-                PhoneWorkoutView(plan: plan, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings)
+                PhoneWorkoutView(plan: plan, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings,
+                                 plateaus: store.plateauExercises, deload: store.isDeloadActive)
             }
         }
     }

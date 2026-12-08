@@ -17,8 +17,13 @@ struct PhoneWorkoutView: View {
     /// Kurzer Check vor dem Training (nicht im Screenshot-Modus).
     @State private var showCheckIn = !(DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoWorkout"))
 
-    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]], feelings: [String: String] = [:]) {
-        _model = StateObject(wrappedValue: WorkoutSessionModel(plan: plan, custom: custom, lastSets: lastSets, feelings: feelings))
+    @State private var editingNote: Int?
+    @State private var noteText = ""
+
+    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]], feelings: [String: String] = [:],
+         plateaus: Set<String> = [], deload: Bool = false) {
+        _model = StateObject(wrappedValue: WorkoutSessionModel(plan: plan, custom: custom, lastSets: lastSets, feelings: feelings,
+                                                               plateaus: plateaus, deload: deload))
     }
 
     private var color: Color { PlanPalette.color(store.planIndex(model.planId)) }
@@ -35,7 +40,9 @@ struct PhoneWorkoutView: View {
                 }
             } else if showCheckIn {
                 CheckInView(planName: model.planName, color: color, onColor: onColor, health: health) { easyDay, readiness in
-                    if easyDay { model.applyEasyDay() } else { model.readiness = readiness }
+                    if model.isDeload {
+                        // Lockere Woche ist schon leichter, nicht doppelt reduzieren.
+                    } else if easyDay { model.applyEasyDay() } else { model.readiness = readiness }
                     withAnimation { showCheckIn = false }
                 } onCancel: { dismiss() }
             } else {
@@ -69,6 +76,20 @@ struct PhoneWorkoutView: View {
                 .presentationDetents([.medium, .large])
         }
         .sheet(item: $info) { ExerciseInfoView(exercise: $0) }
+        .alert("Geräte-Einstellung", isPresented: Binding(get: { editingNote != nil }, set: { if !$0 { editingNote = nil } })) {
+            TextField("z. B. Sitzhöhe 4, Griff Mitte", text: $noteText)
+            Button("Sichern") {
+                if let e = editingNote, model.exercises.indices.contains(e) {
+                    let t = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    model.exercises[e].note = t.isEmpty ? nil : t
+                    store.setNote(t, exerciseId: model.exercises[e].exerciseId, planId: model.planId)
+                }
+                editingNote = nil
+            }
+            Button("Abbrechen", role: .cancel) { editingNote = nil }
+        } message: {
+            Text("Wird im Plan gespeichert und beim nächsten Mal wieder angezeigt.")
+        }
         .confirmationDialog("Training beenden?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Speichern und beenden") { finish() }
             Button("Verwerfen", role: .destructive) { dismiss() }
@@ -192,6 +213,40 @@ struct PhoneWorkoutView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
+
+            if ex.plateau == true {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Seit 3 Trainings kein Fortschritt", systemImage: "chart.line.flattrend.xyaxis")
+                        .font(.app(14, .bold))
+                    Text("Ganz normal, passiert allen. Bewährter Trick: heute 10 % weniger Gewicht, dafür sauber bis zum oberen Ende der Wiederholungen, und dich in 2–3 Wochen wieder hocharbeiten. Prüf auch Schlaf und Essen.")
+                        .font(.app(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button { withAnimation { model.resetAfterPlateau(e) } } label: {
+                        Label("Heute −10 % Gewicht", systemImage: "arrow.down.circle.fill").font(.app(14, .bold))
+                    }
+                    .buttonStyle(OutlineButtonStyle())
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.carbs.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+
+            Button {
+                noteText = ex.note ?? ""
+                editingNote = e
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: ex.note == nil ? "pin" : "pin.fill").foregroundStyle(color)
+                    Text(ex.note ?? "Geräte-Einstellung merken (z. B. Sitzhöhe 4)")
+                        .font(.app(ex.note == nil ? 13 : 15, ex.note == nil ? .regular : .bold))
+                        .foregroundStyle(ex.note == nil ? .secondary : .primary)
+                        .multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: "pencil").font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
+                }
+                .padding(12)
+                .cardStyle(radius: 14)
+            }
+            .buttonStyle(.plain)
 
             if ExerciseMedia.hasImages(ex.exerciseId) {
                 ExerciseAnimationView(exerciseId: ex.exerciseId)

@@ -22,6 +22,10 @@ struct DraftExercise: Identifiable, Codable, Hashable {
     var sets: [DraftSet]
     /// Supersatz mit der nächsten Übung (ohne Pause dazwischen).
     var supersetWithNext: Bool? = nil
+    /// Notiz aus dem Plan, z. B. Sitzhöhe.
+    var note: String? = nil
+    /// Seit 3 Trainings kein Fortschritt.
+    var plateau: Bool? = nil
 }
 
 /// Laufendes Training. Wird auf Handy und Uhr gleich verwendet.
@@ -39,7 +43,11 @@ final class WorkoutSessionModel: ObservableObject {
     /// Tagesform ("top", "normal", "leicht").
     @Published var readiness: String?
 
-    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]], feelings: [String: String] = [:]) {
+    /// Lockere Woche (Deload) aktiv.
+    @Published var isDeload = false
+
+    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]], feelings: [String: String] = [:],
+         plateaus: Set<String> = [], deload: Bool = false) {
         planId = plan.id
         planName = plan.name
         start = Date()
@@ -60,13 +68,48 @@ final class WorkoutSessionModel: ObservableObject {
             if let s = suggestion {
                 note = s.increased ? "Stärker geworden: +\(Fmt.weight(inc)) kg" : "Ziel: \(s.reps) Wdh."
             }
+            let stalled = plateaus.contains(pe.exerciseId) && suggestion?.increased != true
+            let planNote = pe.note.trimmingCharacters(in: .whitespacesAndNewlines)
             return DraftExercise(exerciseId: pe.exerciseId, name: ex?.name ?? pe.exerciseId,
                                  restSeconds: pe.restSeconds, repMin: pe.repMin, repMax: pe.repMax,
-                                 increment: inc, suggestionNote: note, sets: sets,
-                                 supersetWithNext: pe.supersetWithNext == true ? true : nil)
+                                 increment: inc, suggestionNote: stalled ? "Stillstand" : note, sets: sets,
+                                 supersetWithNext: pe.supersetWithNext == true ? true : nil,
+                                 note: planNote.isEmpty ? nil : planNote,
+                                 plateau: stalled ? true : nil)
         }
         // Letzte Übung kann keinen Supersatz mit einer „nächsten“ haben.
         if let last = exercises.indices.last { exercises[last].supersetWithNext = nil }
+        if deload { applyDeload() }
+    }
+
+    /// Lockere Woche: Gewicht −10 % und etwa halb so viele Arbeitssätze (mind. 1).
+    func applyDeload() {
+        for e in exercises.indices {
+            let inc = max(exercises[e].increment, 0.5)
+            for s in exercises[e].sets.indices where !exercises[e].sets[s].done {
+                exercises[e].sets[s].weight = max(0, (exercises[e].sets[s].weight * 0.9 / inc).rounded() * inc)
+            }
+            let normals = exercises[e].sets.indices.filter { exercises[e].sets[$0].type == .normal && !exercises[e].sets[$0].done }
+            let keep = max(1, (normals.count + 1) / 2)
+            for idx in normals.dropFirst(keep).reversed() { exercises[e].sets.remove(at: idx) }
+            exercises[e].suggestionNote = "Lockere Woche"
+            exercises[e].plateau = nil
+        }
+        isDeload = true
+        readiness = "deload"
+        moveToNextOpen()
+    }
+
+    /// Bei Stillstand: Gewicht dieser Übung heute −10 % und wieder hocharbeiten.
+    func resetAfterPlateau(_ e: Int) {
+        guard exercises.indices.contains(e) else { return }
+        let inc = max(exercises[e].increment, 0.5)
+        for s in exercises[e].sets.indices where !exercises[e].sets[s].done && exercises[e].sets[s].type == .normal {
+            exercises[e].sets[s].weight = max(0, (exercises[e].sets[s].weight * 0.9 / inc).rounded() * inc)
+            exercises[e].sets[s].reps = exercises[e].repMax
+        }
+        exercises[e].plateau = nil
+        exercises[e].suggestionNote = "Neu aufbauen: −10 %"
     }
 
     /// Alle Übungen im selben Supersatz wie e (in Reihenfolge). Ohne Supersatz nur [e].

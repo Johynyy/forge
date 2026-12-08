@@ -61,13 +61,48 @@ enum Progression {
         }.map(\.element)
     }
 
+    /// Leichte Tage und lockere Wochen zählen nicht für die Steigerung.
+    static func isReduced(_ log: WorkoutLog) -> Bool { log.readiness == "leicht" || log.readiness == "deload" }
+
     /// Letzte Sätze je Übung aus dem Verlauf (neuester zuerst).
+    /// Trainings an leichten Tagen / in der lockeren Woche werden übersprungen, sonst würde das reduzierte
+    /// Gewicht als neues Ausgangsgewicht gelten. Gibt es nur solche, werden sie trotzdem genommen.
     static func lastSetsByExercise(_ logs: [WorkoutLog]) -> [String: [LoggedSet]] {
         var result: [String: [LoggedSet]] = [:]
+        var fallback: [String: [LoggedSet]] = [:]
         for log in logs.sorted(by: { $0.start > $1.start }) {
-            for ex in log.exercises where result[ex.exerciseId] == nil && !ex.workSets.isEmpty {
-                result[ex.exerciseId] = ex.sets
+            for ex in log.exercises where !ex.workSets.isEmpty {
+                if isReduced(log) {
+                    if fallback[ex.exerciseId] == nil { fallback[ex.exerciseId] = ex.sets }
+                } else if result[ex.exerciseId] == nil {
+                    result[ex.exerciseId] = ex.sets
+                }
             }
+        }
+        return fallback.merging(result) { _, normal in normal }
+    }
+
+    /// Stillstand: In den letzten 3 normalen Trainings mit dieser Übung wurde weder das Gewicht
+    /// noch die Wiederholungen beim schwersten Gewicht gegenüber dem bisherigen Bestwert gesteigert.
+    static func plateaus(_ logs: [WorkoutLog]) -> Set<String> {
+        var sessions: [String: [(weight: Double, reps: Int)]] = [:]
+        for log in logs.sorted(by: { $0.start < $1.start }) where !isReduced(log) {
+            for ex in log.exercises {
+                let work = ex.workSets.filter { $0.type == .normal }
+                guard let top = work.map(\.weight).max(), top > 0 else { continue }
+                let reps = work.filter { $0.weight == top }.reduce(0) { $0 + $1.reps }
+                sessions[ex.exerciseId, default: []].append((top, reps))
+            }
+        }
+        func better(_ a: (weight: Double, reps: Int), than b: (weight: Double, reps: Int)) -> Bool {
+            a.weight > b.weight || (a.weight == b.weight && a.reps > b.reps)
+        }
+        var result = Set<String>()
+        for (id, s) in sessions where s.count >= 4 {
+            let earlier = s.dropLast(3)
+            guard var best = earlier.first else { continue }
+            for e in earlier where better(e, than: best) { best = e }
+            if !s.suffix(3).contains(where: { better($0, than: best) }) { result.insert(id) }
         }
         return result
     }
@@ -75,7 +110,7 @@ enum Progression {
     /// Gefühl des letzten Trainings je Übung.
     static func lastFeelingByExercise(_ logs: [WorkoutLog]) -> [String: String] {
         var result: [String: String] = [:]
-        for log in logs.sorted(by: { $0.start > $1.start }) {
+        for log in logs.sorted(by: { $0.start > $1.start }) where !isReduced(log) {
             for ex in log.exercises where result[ex.exerciseId] == nil {
                 if let f = log.feeling { result[ex.exerciseId] = f } else { result[ex.exerciseId] = "" }
             }

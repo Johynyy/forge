@@ -172,6 +172,7 @@ struct PlanDetailView: View {
                             .buttonStyle(.plain)
                         }
 
+                        let stalled = store.plateauExercises
                         ForEach(Array(plan.exercises.enumerated()), id: \.element.id) { i, pe in
                             let ex = store.exercise(pe.exerciseId)
                             let suggestion = Progression.suggest(planExercise: pe, exercise: ex, lastSets: store.lastSets[pe.exerciseId])
@@ -196,6 +197,13 @@ struct PlanDetailView: View {
                                             if ExerciseMedia.hasImages(pe.exerciseId) {
                                                 Label("Ausführung ansehen", systemImage: "play.circle.fill")
                                                     .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
+                                            }
+                                            if !pe.note.isEmpty {
+                                                Label(pe.note, systemImage: "pin.fill").font(.app(12, .bold)).foregroundStyle(.secondary)
+                                            }
+                                            if stalled.contains(pe.exerciseId) && suggestion?.increased != true {
+                                                Label("Stillstand seit 3 Trainings", systemImage: "chart.line.flattrend.xyaxis")
+                                                    .font(.app(12, .bold)).foregroundStyle(Theme.carbs)
                                             }
                                             if let s = suggestion {
                                                 HStack(spacing: 6) {
@@ -228,7 +236,10 @@ struct PlanDetailView: View {
                         if let i = store.plans.firstIndex(where: { $0.id == p.id }) { store.plans[i].exercises = new }
                     }
                 }
-                .fullScreenCover(item: $running) { PhoneWorkoutView(plan: $0, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings) }
+                .fullScreenCover(item: $running) {
+                    PhoneWorkoutView(plan: $0, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings,
+                                     plateaus: store.plateauExercises, deload: store.isDeloadActive)
+                }
             } else {
                 EmptyState(icon: "trash", title: "Plan gelöscht", text: "")
             }

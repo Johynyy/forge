@@ -19,6 +19,14 @@ struct AppSettings: Codable, Hashable {
     var aiProvider: String = "gemini"
     var claudeModel: String = "claude-opus-5-5"
     var weeklyReport = true
+    /// Lockere Woche aktiv bis …
+    var deloadUntil: Date? = nil
+    /// Vorschlag „lockere Woche“ erst wieder ab …
+    var deloadSnoozeUntil: Date? = nil
+    /// Ende der letzten lockeren Woche.
+    var lastDeloadEnd: Date? = nil
+    /// Trainings vom Handy in Apple Health speichern.
+    var saveToHealth = true
 
     init() {}
 
@@ -39,6 +47,10 @@ struct AppSettings: Codable, Hashable {
         aiProvider = try c.decodeIfPresent(String.self, forKey: .aiProvider) ?? d.aiProvider
         claudeModel = try c.decodeIfPresent(String.self, forKey: .claudeModel) ?? d.claudeModel
         weeklyReport = try c.decodeIfPresent(Bool.self, forKey: .weeklyReport) ?? d.weeklyReport
+        deloadUntil = try c.decodeIfPresent(Date.self, forKey: .deloadUntil)
+        deloadSnoozeUntil = try c.decodeIfPresent(Date.self, forKey: .deloadSnoozeUntil)
+        lastDeloadEnd = try c.decodeIfPresent(Date.self, forKey: .lastDeloadEnd)
+        saveToHealth = try c.decodeIfPresent(Bool.self, forKey: .saveToHealth) ?? d.saveToHealth
     }
 }
 
@@ -288,6 +300,57 @@ final class AppStore: ObservableObject {
 
     var sortedLogs: [WorkoutLog] { logs.sorted { $0.start > $1.start } }
     var trainedToday: Bool { logs.contains { Calendar.current.isDateInToday($0.start) } }
+
+    // MARK: Stillstand & lockere Woche
+
+    var plateauExercises: Set<String> { Progression.plateaus(logs) }
+
+    var isDeloadActive: Bool { (settings.deloadUntil ?? .distantPast) > Date() }
+
+    /// Wochen am Stück mit Training seit der letzten lockeren Woche.
+    var weeksSinceDeload: Int {
+        let cal = AppStore.weekCalendar
+        var count = 0
+        var start = weekStart
+        let stop = settings.lastDeloadEnd ?? .distantPast
+        while start > stop {
+            let end = cal.date(byAdding: .weekOfYear, value: 1, to: start) ?? start
+            let week = logs.filter { $0.start >= start && $0.start < end }
+            if week.contains(where: { $0.readiness == "deload" }) { break }
+            if week.isEmpty {
+                // Die aktuelle Woche darf noch leer sein.
+                if start != weekStart { break }
+            } else {
+                count += 1
+            }
+            start = cal.date(byAdding: .weekOfYear, value: -1, to: start) ?? start
+        }
+        return count
+    }
+
+    var shouldSuggestDeload: Bool {
+        !isDeloadActive && weeksSinceDeload >= 6 && (settings.deloadSnoozeUntil ?? .distantPast) < Date()
+    }
+
+    func startDeload() {
+        let end = Date().addingTimeInterval(7 * 86400)
+        settings.deloadUntil = end
+        settings.lastDeloadEnd = end
+    }
+
+    func endDeload() {
+        settings.deloadUntil = nil
+        settings.lastDeloadEnd = Date()
+    }
+
+    func snoozeDeload() { settings.deloadSnoozeUntil = Date().addingTimeInterval(7 * 86400) }
+
+    /// Notiz einer Übung im Plan ändern (z. B. Sitzhöhe), direkt aus dem Training.
+    func setNote(_ note: String, exerciseId: String, planId: UUID?) {
+        guard let p = plans.firstIndex(where: { $0.id == planId }),
+              let e = plans[p].exercises.firstIndex(where: { $0.exerciseId == exerciseId }) else { return }
+        plans[p].exercises[e].note = note
+    }
 
     /// Erinnerungen neu planen (z. B. nach einem Training, damit heute keine mehr kommt).
     func refreshReminders() { Reminders.apply(settings, trainedToday: trainedToday) }
