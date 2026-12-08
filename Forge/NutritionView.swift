@@ -59,7 +59,13 @@ struct NutritionView: View {
                     }
                     .buttonStyle(AccentButtonStyle())
 
-                    if isToday { balanceCard(eaten: eaten, goals: goals) }
+                    if isToday {
+                        NutritionTipCard(situational: NutritionTips.situational(
+                            trainedToday: store.logs.contains { Calendar.current.isDateInToday($0.start) },
+                            eaten: eaten, goals: goals,
+                            waterMl: store.waterMl(on: day), waterGoal: store.settings.waterGoal))
+                        balanceCard(eaten: eaten, goals: goals)
+                    }
 
                     if let hint = weightHint(goals: goals) { hint }
 
