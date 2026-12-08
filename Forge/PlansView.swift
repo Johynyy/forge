@@ -130,6 +130,7 @@ struct PlanDetailView: View {
     @State private var editing: WorkoutPlan?
     @State private var running: WorkoutPlan?
     @State private var info: Exercise?
+    @State private var reordering: WorkoutPlan?
 
     private var plan: WorkoutPlan? { store.plans.first { $0.id == planId } }
 
@@ -156,8 +157,18 @@ struct PlanDetailView: View {
                         .foregroundStyle(PlanPalette.onColor(ci))
                         .padding(20)
                         .background(PlanPalette.color(ci), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        Text("Übung antippen für Ausführung und Muskeln. Auf der Uhr: FORGE → Plan antippen.")
-                            .font(.app(13)).foregroundStyle(.secondary)
+                        HStack {
+                            Text("Übung antippen für Ausführung und Muskeln.")
+                                .font(.app(13)).foregroundStyle(.secondary)
+                            Spacer()
+                            Button { reordering = plan } label: {
+                                Label("Reihenfolge", systemImage: "arrow.up.arrow.down")
+                                    .font(.app(13, .bold))
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .cardStyle(radius: 14)
+                            }
+                            .buttonStyle(.plain)
+                        }
 
                         ForEach(Array(plan.exercises.enumerated()), id: \.element.id) { i, pe in
                             let ex = store.exercise(pe.exerciseId)
@@ -210,6 +221,11 @@ struct PlanDetailView: View {
                     }
                 }
                 .sheet(item: $info) { ExerciseInfoView(exercise: $0) }
+                .sheet(item: $reordering) { p in
+                    ReorderExercisesView(exercises: p.exercises, color: PlanPalette.color(store.planIndex(p.id))) { new in
+                        if let i = store.plans.firstIndex(where: { $0.id == p.id }) { store.plans[i].exercises = new }
+                    }
+                }
                 .fullScreenCover(item: $running) { PhoneWorkoutView(plan: $0, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings) }
             } else {
                 EmptyState(icon: "trash", title: "Plan gelöscht", text: "")
@@ -318,5 +334,78 @@ struct PlanExerciseEditor: View {
         }
         .font(.app(15))
         .padding(.vertical, 4)
+    }
+}
+
+
+/// Reihenfolge der Übungen ändern: an den Griffen rechts ziehen.
+/// Ein Supersatz bleibt zusammen und wird als ein Block verschoben.
+struct ReorderExercisesView: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var blocks: [[PlanExercise]]
+    let color: Color
+    var onSave: ([PlanExercise]) -> Void
+
+    init(exercises: [PlanExercise], color: Color, onSave: @escaping ([PlanExercise]) -> Void) {
+        var result: [[PlanExercise]] = []
+        var current: [PlanExercise] = []
+        for pe in exercises {
+            current.append(pe)
+            if pe.supersetWithNext != true { result.append(current); current = [] }
+        }
+        if !current.isEmpty { result.append(current) }
+        _blocks = State(initialValue: result)
+        self.color = color
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(blocks, id: \.self) { block in
+                        VStack(alignment: .leading, spacing: 8) {
+                            if block.count > 1 {
+                                Label("SUPERSATZ", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.app(11, .bold)).foregroundStyle(color)
+                            }
+                            ForEach(block) { pe in
+                                HStack(spacing: 12) {
+                                    ExerciseThumb(exerciseId: pe.exerciseId, size: 40)
+                                    Text(store.exercise(pe.exerciseId)?.name ?? pe.exerciseId)
+                                        .font(.app(15, .bold)).lineLimit(2)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .onMove { blocks.move(fromOffsets: $0, toOffset: $1) }
+                } footer: {
+                    Text("Rechts an den drei Strichen ziehen. Beim nächsten Training gilt die neue Reihenfolge.")
+                        .font(.app(12))
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Reihenfolge")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sichern") {
+                        var flat: [PlanExercise] = []
+                        for block in blocks {
+                            for k in block.indices {
+                                var pe = block[k]
+                                pe.supersetWithNext = k < block.count - 1 ? true : nil
+                                flat.append(pe)
+                            }
+                        }
+                        onSave(flat)
+                        dismiss()
+                    }.bold()
+                }
+            }
+        }
     }
 }

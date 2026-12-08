@@ -492,9 +492,30 @@ struct WorkoutOverviewSheet: View {
     let color: Color
     var onFinish: () -> Void
     var onDiscard: () -> Void
+    @State private var reorder = false
 
     var body: some View {
         NavigationStack {
+            if reorder {
+                List {
+                    Section {
+                        ForEach(model.exercises) { ex in
+                            HStack(spacing: 12) {
+                                ExerciseThumb(exerciseId: ex.exerciseId, size: 40)
+                                Text(ex.name).font(.app(15, .bold)).lineLimit(2)
+                            }
+                        }
+                        .onMove { model.moveExercises(fromOffsets: $0, toOffset: $1) }
+                    } footer: {
+                        Text("Nur für heute. Die Reihenfolge im Plan änderst du unter Training → Plan → Reihenfolge.")
+                            .font(.app(12))
+                    }
+                }
+                .environment(\.editMode, .constant(.active))
+                .navigationTitle("Reihenfolge heute")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { reorder = false }.bold() } }
+            } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 0) {
@@ -537,6 +558,8 @@ struct WorkoutOverviewSheet: View {
                         .buttonStyle(.plain)
                     }
 
+                    Button { reorder = true } label: { Label("Reihenfolge heute ändern", systemImage: "arrow.up.arrow.down") }
+                        .buttonStyle(OutlineButtonStyle())
                     Button("Training beenden und speichern", action: onFinish)
                         .buttonStyle(AccentButtonStyle())
                         .padding(.top, 6)
@@ -549,6 +572,7 @@ struct WorkoutOverviewSheet: View {
             .navigationTitle("Heutiges Training")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            }
         }
     }
 

@@ -186,6 +186,23 @@ final class WorkoutSessionModel: ObservableObject {
         currentSet = exercises[e].sets.firstIndex(where: { !$0.done }) ?? max(0, exercises[e].sets.count - 1)
     }
 
+    /// Übungen während des Trainings umsortieren (z. B. Gerät besetzt). Die aktuelle Übung bleibt ausgewählt.
+    func moveExercises(fromOffsets: IndexSet, toOffset: Int) {
+        let currentId = current?.id
+        var list = exercises
+        list.move(fromOffsets: fromOffsets, toOffset: toOffset)
+        // Supersatz-Verbindungen nur behalten, wenn die Partner noch direkt nacheinander kommen.
+        let oldNext: [UUID: UUID] = Dictionary(uniqueKeysWithValues: exercises.indices.compactMap { i in
+            exercises[i].supersetWithNext == true && i + 1 < exercises.count ? (exercises[i].id, exercises[i + 1].id) : nil
+        })
+        for i in list.indices {
+            let partner = oldNext[list[i].id]
+            list[i].supersetWithNext = (partner != nil && i + 1 < list.count && list[i + 1].id == partner) ? true : nil
+        }
+        exercises = list
+        if let id = currentId, let i = exercises.firstIndex(where: { $0.id == id }) { currentExercise = i }
+    }
+
     func addSet(to e: Int, type: SetType = .normal) {
         guard exercises.indices.contains(e) else { return }
         let last = exercises[e].sets.last
