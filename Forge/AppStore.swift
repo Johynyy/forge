@@ -118,6 +118,7 @@ final class AppStore: ObservableObject {
         }
         migratePlansToMachines()
         migrateAddAbs()
+        migrateArmSupersets()
         if DemoData.isEnabled {
             plans = SamplePlans.all
             logs = DemoData.logs(for: plans, custom: customExercises)
@@ -168,6 +169,33 @@ final class AppStore: ObservableObject {
                     plans[p].exercises[e].restSeconds = 60
                 }
             }
+        }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    /// Einmalig: In jedem Plan die letzte Trizeps- und die letzte Bizepsübung nebeneinander als Supersatz
+    /// (zuerst Trizeps, dann Bizeps, ohne Pause dazwischen).
+    private func migrateArmSupersets() {
+        let key = "migration-arm-superset-v1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        for p in plans.indices {
+            var ex = plans[p].exercises
+            func isIso(_ pe: PlanExercise, _ m: Muscle) -> Bool {
+                guard let e = exercise(pe.exerciseId) else { return false }
+                return e.primary.first == m
+            }
+            guard let t = ex.lastIndex(where: { isIso($0, .trizeps) }),
+                  let b = ex.lastIndex(where: { isIso($0, .bizeps) }),
+                  !ex.contains(where: { $0.supersetWithNext == true }) else { continue }
+            var tri = ex[t], bi = ex[b]
+            tri.supersetWithNext = true
+            bi.supersetWithNext = nil
+            tri.restSeconds = max(tri.restSeconds, 90)
+            bi.restSeconds = max(bi.restSeconds, 90)
+            let at = min(t, b)
+            ex.remove(at: max(t, b)); ex.remove(at: at)
+            ex.insert(contentsOf: [tri, bi], at: min(at, ex.count))
+            plans[p].exercises = ex
         }
         UserDefaults.standard.set(true, forKey: key)
     }

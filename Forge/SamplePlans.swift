@@ -3,8 +3,9 @@ import Foundation
 /// Startpläne: Ganzkörper 3× pro Woche, Fokus auf Breite (Latissimus + seitliche Schulter),
 /// Oberkörper und Arme. Beine etwas weniger. Vorwiegend Maschinen; Seitheben und Curls mit Kurzhanteln.
 enum SamplePlans {
-    private static func pe(_ name: String, _ sets: Int, _ min: Int, _ max: Int, rest: Int = 120, warmup: Int = 0, inc: Double? = nil) -> PlanExercise {
-        PlanExercise(exerciseId: ExerciseLibrary.slug(name), sets: sets, warmupSets: warmup, repMin: min, repMax: max, restSeconds: rest, increment: inc)
+    private static func pe(_ name: String, _ sets: Int, _ min: Int, _ max: Int, rest: Int = 120, warmup: Int = 0, inc: Double? = nil, superset: Bool = false) -> PlanExercise {
+        PlanExercise(exerciseId: ExerciseLibrary.slug(name), sets: sets, warmupSets: warmup, repMin: min, repMax: max, restSeconds: rest, increment: inc,
+                     supersetWithNext: superset ? true : nil)
     }
 
     static var all: [WorkoutPlan] {
@@ -16,8 +17,8 @@ enum SamplePlans {
                 pe("Low Row (Maschine)", 2, 10, 12, rest: 120, inc: 2.5),
                 pe("Kabelcrunches (kniend)", 3, 10, 15, rest: 60),
                 pe("Seitheben stehend (Maschine)", 4, 12, 15, rest: 60, inc: 2.5),
-                pe("Kurzhantelcurls", 3, 8, 12, rest: 75),
-                pe("Trizepsdrücken am Kabel (Seil)", 3, 10, 15, rest: 75)
+                pe("Trizepsdrücken am Kabel (Seil)", 3, 10, 15, rest: 90, superset: true),
+                pe("Kurzhantelcurls", 3, 8, 12, rest: 90)
             ]),
             WorkoutPlan(name: "Ganzkörper B", exercises: [
                 pe("Schräge Brustpresse (Maschine)", 3, 8, 12, rest: 150, warmup: 1),
@@ -26,8 +27,8 @@ enum SamplePlans {
                 pe("Beinbeuger sitzend", 3, 10, 15, rest: 90),
                 pe("Pullover-Maschine", 2, 12, 15, rest: 90),
                 pe("Seitheben stehend (Maschine)", 3, 12, 20, rest: 60, inc: 2.5),
-                pe("Hammercurls", 3, 10, 12, rest: 75),
-                pe("Dip-Maschine sitzend", 3, 8, 12, rest: 90)
+                pe("Dip-Maschine sitzend", 3, 8, 12, rest: 90, superset: true),
+                pe("Hammercurls", 3, 10, 12, rest: 90)
             ]),
             WorkoutPlan(name: "Ganzkörper C", exercises: [
                 pe("Hackenschmidt-Kniebeugen (Hack Squat)", 3, 8, 12, rest: 150, warmup: 1),
@@ -37,8 +38,8 @@ enum SamplePlans {
                 pe("Crunch-Maschine", 3, 10, 15, rest: 60, inc: 2.5),
                 pe("Seitheben stehend (Maschine)", 3, 12, 20, rest: 60, inc: 2.5),
                 pe("Reverse Butterfly (Maschine)", 2, 12, 15, rest: 60),
-                pe("Schrägbankcurls (Kurzhantel)", 3, 10, 12, rest: 75),
-                pe("Überkopf-Trizepsstrecken am Kabel (Seil)", 3, 10, 15, rest: 75)
+                pe("Überkopf-Trizepsstrecken am Kabel (Seil)", 3, 10, 15, rest: 90, superset: true),
+                pe("Schrägbankcurls (Kurzhantel)", 3, 10, 12, rest: 90)
             ])
         ]
     }

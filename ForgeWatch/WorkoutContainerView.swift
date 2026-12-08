@@ -123,7 +123,8 @@ struct CurrentSetPage: View {
         if set.type == .warmup { return "AUFWÄRMEN" }
         if set.type == .drop { return "DROPSATZ" }
         let idx = ex.sets.prefix(model.currentSet + 1).filter { $0.type == .normal }.count
-        return "SATZ \(idx)/\(works.count)"
+        let ss = model.supersetGroup(of: model.currentExercise).count > 1 ? " · SUPERSATZ" : ""
+        return "SATZ \(idx)/\(works.count)\(ss)"
     }
 
     /// Antippen wählt, was die Krone ändert (grün umrandet + Kronen-Symbol).

@@ -167,8 +167,26 @@ struct PhoneWorkoutView: View {
             HeadlineText(text: ex.name, size: 28)
             HStack(spacing: 8) {
                 Chip(text: "\(ex.repMin)–\(ex.repMax) Wdh")
-                Chip(text: "Pause \(Fmt.duration(TimeInterval(ex.restSeconds)))")
+                Chip(text: ex.supersetWithNext == true ? "Ohne Pause →" : "Pause \(Fmt.duration(TimeInterval(ex.restSeconds)))")
                 if let note = ex.suggestionNote { Chip(text: note, filled: note.hasPrefix("Stärker")) }
+            }
+            let partners = model.supersetPartners(of: e)
+            if !partners.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(onColor)
+                        .frame(width: 34, height: 34)
+                        .background(color, in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SUPERSATZ").font(.app(11, .bold)).tracking(1.2).foregroundStyle(color)
+                        Text("Abwechselnd mit \(partners.map(\.name).joined(separator: ", ")). Pause erst nach beiden Übungen.")
+                            .font(.app(13)).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
 
             if ExerciseMedia.hasImages(ex.exerciseId) {
@@ -302,7 +320,8 @@ struct PhoneWorkoutView: View {
                     hideKeyboard()
                     model.complete(exercise: e, set: model.currentSet)
                 } label: {
-                    Label("Satz fertig", systemImage: "checkmark")
+                    Label(supersetNextName.map { "Satz fertig → \($0)" } ?? "Satz fertig", systemImage: "checkmark")
+                        .lineLimit(1).minimumScaleFactor(0.7)
                         .font(.app(18, .bold))
                         .foregroundStyle(onColor)
                         .frame(maxWidth: .infinity).padding(.vertical, 17)
@@ -334,6 +353,15 @@ struct PhoneWorkoutView: View {
         .padding(.top, 12)
         .padding(.bottom, 8)
         .background(.ultraThinMaterial)
+    }
+
+    /// Name der nächsten Übung, falls es im Supersatz ohne Pause weitergeht.
+    private var supersetNextName: String? {
+        let e = model.currentExercise
+        let group = model.supersetGroup(of: e)
+        guard group.count > 1, let pos = group.firstIndex(of: e) else { return nil }
+        return group[(pos + 1)...].first { model.exercises[$0].sets.contains { !$0.done } }
+            .map { model.exercises[$0].name }
     }
 
     private func finish() {
@@ -489,7 +517,12 @@ struct WorkoutOverviewSheet: View {
                                 ExerciseThumb(exerciseId: ex.exerciseId, size: 48)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(ex.name).font(.app(16, .bold)).lineLimit(1)
-                                    Text("\(done)/\(ex.sets.count) Sätze").font(.app(13)).foregroundStyle(.secondary)
+                                    HStack(spacing: 6) {
+                                        Text("\(done)/\(ex.sets.count) Sätze").font(.app(13)).foregroundStyle(.secondary)
+                                        if model.supersetGroup(of: i).count > 1 {
+                                            Text("SUPERSATZ").font(.app(10, .bold)).tracking(0.8).foregroundStyle(color)
+                                        }
+                                    }
                                 }
                                 Spacer()
                                 if done == ex.sets.count {

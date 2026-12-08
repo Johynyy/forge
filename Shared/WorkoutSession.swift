@@ -20,6 +20,8 @@ struct DraftExercise: Identifiable, Codable, Hashable {
     var increment: Double
     var suggestionNote: String?
     var sets: [DraftSet]
+    /// Supersatz mit der nächsten Übung (ohne Pause dazwischen).
+    var supersetWithNext: Bool? = nil
 }
 
 /// Laufendes Training. Wird auf Handy und Uhr gleich verwendet.
@@ -60,8 +62,26 @@ final class WorkoutSessionModel: ObservableObject {
             }
             return DraftExercise(exerciseId: pe.exerciseId, name: ex?.name ?? pe.exerciseId,
                                  restSeconds: pe.restSeconds, repMin: pe.repMin, repMax: pe.repMax,
-                                 increment: inc, suggestionNote: note, sets: sets)
+                                 increment: inc, suggestionNote: note, sets: sets,
+                                 supersetWithNext: pe.supersetWithNext == true ? true : nil)
         }
+        // Letzte Übung kann keinen Supersatz mit einer „nächsten“ haben.
+        if let last = exercises.indices.last { exercises[last].supersetWithNext = nil }
+    }
+
+    /// Alle Übungen im selben Supersatz wie e (in Reihenfolge). Ohne Supersatz nur [e].
+    func supersetGroup(of e: Int) -> [Int] {
+        guard exercises.indices.contains(e) else { return [] }
+        var start = e
+        while start > 0 && exercises[start - 1].supersetWithNext == true { start -= 1 }
+        var end = e
+        while end < exercises.count - 1 && exercises[end].supersetWithNext == true { end += 1 }
+        return Array(start...end)
+    }
+
+    /// Partner-Übungen im Supersatz (ohne e selbst), für die Anzeige.
+    func supersetPartners(of e: Int) -> [DraftExercise] {
+        supersetGroup(of: e).filter { $0 != e }.map { exercises[$0] }
     }
 
     /// Leichter Tag: Gewichte −10 % (gerundet) und ein Arbeitssatz weniger pro Übung (mind. 2 bleiben).
@@ -105,9 +125,30 @@ final class WorkoutSessionModel: ObservableObject {
             if exercises[e].sets[i].weight == 0 { exercises[e].sets[i].weight = set.weight }
         }
         let rest = set.type == .warmup ? min(60, exercises[e].restSeconds) : exercises[e].restSeconds
+
+        // Supersatz: zuerst die nächste Übung der Gruppe ohne Pause, Pause erst nach der Runde.
+        let group = supersetGroup(of: e)
+        if group.count > 1, let pos = group.firstIndex(of: e) {
+            let after = Array(group[(pos + 1)...])
+            let before = Array(group[..<pos]) + [e]
+            if let g = after.first(where: { hasOpenSet($0) }) {
+                currentExercise = g
+                currentSet = exercises[g].sets.firstIndex(where: { !$0.done }) ?? 0
+                return   // direkt weiter, keine Pause
+            }
+            if let g = before.first(where: { hasOpenSet($0) }) {
+                currentExercise = g
+                currentSet = exercises[g].sets.firstIndex(where: { !$0.done }) ?? 0
+                startRest(seconds: rest)   // Runde fertig → Pause
+                return
+            }
+        }
+
         moveToNextOpen()
         if !isFinished { startRest(seconds: rest) }
     }
+
+    private func hasOpenSet(_ e: Int) -> Bool { exercises[e].sets.contains { !$0.done } }
 
     func uncomplete(exercise e: Int, set s: Int) {
         guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s) else { return }

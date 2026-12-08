@@ -173,8 +173,13 @@ struct PlanDetailView: View {
                                         }
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(ex?.name ?? pe.exerciseId).font(.app(17, .bold)).multilineTextAlignment(.leading)
-                                            Text("\(pe.warmupSets > 0 ? "\(pe.warmupSets) Aufw. + " : "")\(pe.sets) × \(pe.repMin)–\(pe.repMax) Wdh · Pause \(Fmt.duration(TimeInterval(pe.restSeconds)))")
+                                            Text("\(pe.warmupSets > 0 ? "\(pe.warmupSets) Aufw. + " : "")\(pe.sets) × \(pe.repMin)–\(pe.repMax) Wdh · \(pe.supersetWithNext == true ? "ohne Pause weiter" : "Pause \(Fmt.duration(TimeInterval(pe.restSeconds)))")")
                                                 .font(.app(13)).foregroundStyle(.secondary)
+                                            if plan.isInSuperset(i) {
+                                                Label(pe.supersetWithNext == true ? "Supersatz: danach direkt die nächste Übung" : "Supersatz mit der Übung davor",
+                                                      systemImage: "arrow.triangle.2.circlepath")
+                                                    .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
+                                            }
                                             if ExerciseMedia.hasImages(pe.exerciseId) {
                                                 Label("Ausführung ansehen", systemImage: "play.circle.fill")
                                                     .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
@@ -284,8 +289,8 @@ struct PlanExerciseEditor: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(exercise?.name ?? pe.exerciseId).font(.app(16, .bold))
-                        Text("\(pe.sets) × \(pe.repMin)–\(pe.repMax) · \(Fmt.duration(TimeInterval(pe.restSeconds))) Pause")
-                            .font(.app(13)).foregroundStyle(.secondary)
+                        Text("\(pe.sets) × \(pe.repMin)–\(pe.repMax) · \(pe.supersetWithNext == true ? "Supersatz → nächste Übung" : "\(Fmt.duration(TimeInterval(pe.restSeconds))) Pause")")
+                            .font(.app(13)).foregroundStyle(pe.supersetWithNext == true ? Theme.accent : .secondary)
                     }
                     Spacer()
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
@@ -305,6 +310,9 @@ struct PlanExerciseEditor: View {
                         value: Binding(get: { pe.increment ?? exercise?.equipment.defaultIncrement ?? 2.5 },
                                        set: { pe.increment = $0 }),
                         in: 0.5...20, step: 0.5)
+                Toggle("Supersatz mit nächster Übung", isOn: Binding(get: { pe.supersetWithNext == true },
+                                                                      set: { pe.supersetWithNext = $0 ? true : nil }))
+                    .tint(Theme.accent)
                 TextField("Notiz (z. B. Sitzhöhe 4)", text: $pe.note)
             }
         }

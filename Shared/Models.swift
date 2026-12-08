@@ -157,6 +157,17 @@ struct PlanExercise: Identifiable, Codable, Hashable {
     /// Eigener Gewichtssprung für diese Übung (nil = Standard des Geräts).
     var increment: Double? = nil
     var note: String = ""
+    /// Supersatz: direkt nach dieser Übung ohne Pause die nächste Übung im Plan, dann erst Pause.
+    /// Optional, damit ältere gespeicherte Pläne weiter gelesen werden können.
+    var supersetWithNext: Bool? = nil
+}
+
+extension WorkoutPlan {
+    /// Gehört die Übung an Position i zu einem Supersatz (mit der vorherigen oder nächsten)?
+    func isInSuperset(_ i: Int) -> Bool {
+        guard exercises.indices.contains(i) else { return false }
+        return exercises[i].supersetWithNext == true || (i > 0 && exercises[i - 1].supersetWithNext == true)
+    }
 }
 
 struct WorkoutPlan: Identifiable, Codable, Hashable {
