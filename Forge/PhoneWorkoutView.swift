@@ -81,6 +81,10 @@ struct PhoneWorkoutView: View {
             if DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoRest") && model.doneSets == 0 {
                 model.complete(exercise: 0, set: model.currentSet)
             }
+            if DemoData.isEnabled && UserDefaults.standard.bool(forKey: "demoSuperset"),
+               let i = model.exercises.firstIndex(where: { $0.supersetWithNext == true }) {
+                model.jump(toExercise: i)
+            }
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
