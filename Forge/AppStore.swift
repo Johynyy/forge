@@ -110,6 +110,20 @@ final class AppStore: ObservableObject {
                 let backup = url.deletingLastPathComponent()
                     .appendingPathComponent("forge-data-backup-\(Int(Date().timeIntervalSince1970)).json")
                 try? data.write(to: backup)
+                // Dann die automatische Tageskopie versuchen.
+                let auto = url.deletingLastPathComponent().appendingPathComponent("forge-data-auto.json")
+                if let autoData = try? Data(contentsOf: auto),
+                   let decoded = try? JSONDecoder.forge.decode(AppData.self, from: autoData) {
+                    plans = decoded.plans
+                    logs = decoded.logs
+                    customExercises = decoded.customExercises
+                    body = decoded.body
+                    settings = decoded.settings
+                    seeded = decoded.seeded
+                    foods = decoded.foods
+                    water = decoded.water
+                    bodyScans = decoded.bodyScans
+                }
             }
         }
         if !seeded {
@@ -206,11 +220,64 @@ final class AppStore: ObservableObject {
         onChange?()
     }
 
+    // MARK: Sicherung
+
+    /// Backup-Datei zum Teilen (z. B. in iCloud Drive oder per AirDrop auf den Mac). Fotos sind nicht enthalten.
+    func makeBackupFile() -> URL? {
+        let data = AppData(plans: plans, logs: logs, customExercises: customExercises, body: body,
+                           settings: settings, seeded: seeded, foods: foods, water: water, bodyScans: bodyScans)
+        guard let encoded = try? JSONEncoder.forge.encode(data) else { return nil }
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("FORGE-Backup-\(f.string(from: Date())).json")
+        do { try encoded.write(to: file, options: .atomic) } catch { return nil }
+        UserDefaults.standard.set(Date(), forKey: "lastBackupExport")
+        return file
+    }
+
+    static var lastBackupExport: Date? { UserDefaults.standard.object(forKey: "lastBackupExport") as? Date }
+
+    /// Backup einlesen. Vorher wird der aktuelle Stand als Sicherheitskopie abgelegt.
+    func restoreBackup(from file: URL) throws -> Int {
+        let access = file.startAccessingSecurityScopedResource()
+        defer { if access { file.stopAccessingSecurityScopedResource() } }
+        let raw = try Data(contentsOf: file)
+        let decoded = try JSONDecoder.forge.decode(AppData.self, from: raw)
+        if let current = try? Data(contentsOf: url) {
+            try? current.write(to: url.deletingLastPathComponent()
+                .appendingPathComponent("forge-data-before-restore-\(Int(Date().timeIntervalSince1970)).json"))
+        }
+        loading = true
+        plans = decoded.plans
+        logs = decoded.logs
+        customExercises = decoded.customExercises
+        body = decoded.body
+        settings = decoded.settings
+        seeded = true
+        foods = decoded.foods
+        water = decoded.water
+        bodyScans = decoded.bodyScans
+        loading = false
+        save()
+        onChange?()
+        return decoded.logs.count
+    }
+
+    /// Einmal pro Tag eine automatische Kopie im App-Ordner (falls die Hauptdatei beschädigt wird).
+    private func dailyAutoCopy(_ encoded: Data) {
+        let key = dayKey(Date())
+        guard UserDefaults.standard.string(forKey: "autoCopyDay") != key else { return }
+        let copy = url.deletingLastPathComponent().appendingPathComponent("forge-data-auto.json")
+        if (try? encoded.write(to: copy, options: .atomic)) != nil {
+            UserDefaults.standard.set(key, forKey: "autoCopyDay")
+        }
+    }
+
     private func save() {
         let data = AppData(plans: plans, logs: logs, customExercises: customExercises, body: body,
                            settings: settings, seeded: seeded, foods: foods, water: water, bodyScans: bodyScans)
         if let encoded = try? JSONEncoder.forge.encode(data) {
             try? encoded.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            dailyAutoCopy(encoded)
         }
     }
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import UniformTypeIdentifiers
 
 struct ProfileView: View {
     @EnvironmentObject var store: AppStore
@@ -9,6 +10,9 @@ struct ProfileView: View {
     @State private var keyInput = ""
     @AppStorage(AccentChoice.storageKey) private var accentChoice = AccentChoice.limette.rawValue
     @State private var geminiStatus = ""
+    @State private var backupFile: URL?
+    @State private var importing = false
+    @State private var restoreMessage: String?
 
     private var entries: [BodyEntry] { store.body.sorted { $0.date > $1.date } }
     private var weightPoints: [BodyEntry] { store.body.filter { $0.weight != nil }.sorted { $0.date < $1.date } }
@@ -224,6 +228,8 @@ struct ProfileView: View {
                                 .font(.app(11)).foregroundStyle(.secondary)
                         }
                         Divider()
+                        backupSection
+                        Divider()
                         HStack {
                             infoStat("\(store.logs.count)", "Trainings")
                             infoStat("\(store.plans.count)", "Pläne")
@@ -237,6 +243,22 @@ struct ProfileView: View {
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .onChange(of: store.settings) { _, s in Reminders.apply(s) }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+                switch result {
+                case .success(let file):
+                    do {
+                        let n = try store.restoreBackup(from: file)
+                        restoreMessage = "Backup geladen: \(n) Trainings."
+                    } catch {
+                        restoreMessage = "Diese Datei ist kein lesbares FORGE-Backup. Es wurde nichts geändert."
+                    }
+                case .failure:
+                    restoreMessage = "Datei konnte nicht geöffnet werden."
+                }
+            }
+            .alert("Backup", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(restoreMessage ?? "") }
             .onAppear { refreshStatus() }
             .sheet(isPresented: $adding) { BodyEntryView { store.body.append($0) } }
         }
@@ -276,6 +298,33 @@ struct ProfileView: View {
             Text(label).font(.app(12)).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Sicherung
+
+    @ViewBuilder private var backupSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Deine Daten").font(.app(16, .bold))
+            Text("Alles bleibt auf deinem iPhone gespeichert, auch beim Erneuern alle 7 Tage. Weg sind die Daten nur, wenn du die App löschst. Darum ab und zu ein Backup in iCloud Drive sichern.")
+                .font(.app(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let file = backupFile {
+                ShareLink(item: file) {
+                    Label("Backup teilen / sichern", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(AccentButtonStyle())
+                Text("Tipp: „In Dateien sichern“ → iCloud Drive wählen.").font(.app(12)).foregroundStyle(.secondary)
+            } else {
+                Button { backupFile = store.makeBackupFile() } label: {
+                    Label("Backup erstellen", systemImage: "externaldrive.fill.badge.plus")
+                }
+                .buttonStyle(AccentButtonStyle())
+            }
+            Button { importing = true } label: { Label("Backup laden", systemImage: "square.and.arrow.down") }
+                .buttonStyle(OutlineButtonStyle())
+            Text(AppStore.lastBackupExport.map { "Letztes Backup: \($0.formatted(date: .abbreviated, time: .omitted))" }
+                 ?? "Noch kein Backup erstellt. Fotos sind im Backup nicht enthalten.")
+                .font(.app(12)).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -324,4 +373,5 @@ struct BodyEntryView: View {
                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
         }
     }
+
 }

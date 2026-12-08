@@ -26,14 +26,14 @@ enum AppExpiry {
         return Calendar.current.dateComponents([.day], from: Date(), to: date).day
     }
 
-    /// Erinnerung einen Tag vor Ablauf (und am Morgen des letzten Tages).
+    /// Erinnerung 2 Tage und 1 Tag vor Ablauf und 6 Stunden vorher.
     static func scheduleReminder() {
         guard let exp = expirationDate else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
-            center.removePendingNotificationRequests(withIdentifiers: ["expiry-1", "expiry-0"])
-            for (id, offset) in [("expiry-1", -26.0 * 3600), ("expiry-0", -6.0 * 3600)] {
+            center.removePendingNotificationRequests(withIdentifiers: ["expiry-2", "expiry-1", "expiry-0"])
+            for (id, offset) in [("expiry-2", -50.0 * 3600), ("expiry-1", -26.0 * 3600), ("expiry-0", -6.0 * 3600)] {
                 let fire = exp.addingTimeInterval(offset)
                 guard fire > Date() else { continue }
                 let content = UNMutableNotificationContent()
