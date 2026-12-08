@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 
 struct AppSettings: Codable, Hashable {
     var defaultRest: Int = 120
@@ -230,6 +231,20 @@ final class AppStore: ObservableObject {
         guard !loading, !DemoData.isEnabled else { return }
         save()
         onChange?()
+        updateWidget()
+    }
+
+    /// Daten fürs Homescreen-Widget aktualisieren.
+    func updateWidget() {
+        guard !DemoData.isEnabled, let plan = nextPlan else { return }
+        let since = Date().addingTimeInterval(-21 * 86400)
+        let snap = WidgetSnapshot(nextPlan: plan.name, planIndex: planIndex(plan.id),
+                                  exercises: plan.exercises.count, sets: plan.exercises.reduce(0) { $0 + $1.sets },
+                                  trainingDates: logs.filter { $0.start >= since }.map(\.start),
+                                  plannedWeekdays: settings.trainingDays, streakWeeks: streakWeeks,
+                                  deload: isDeloadActive, updated: Date())
+        SharedSnapshotStore.save(snap)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     // MARK: Sicherung

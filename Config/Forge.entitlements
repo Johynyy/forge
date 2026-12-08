@@ -6,5 +6,10 @@
 	<true/>
 	<key>com.apple.developer.healthkit.access</key>
 	<array/>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(FORGE_BUNDLE_ID)</string>
+		<string>$(AppIdentifierPrefix)$(FORGE_BUNDLE_ID).shared</string>
+	</array>
 </dict>
 </plist>

@@ -6,6 +6,7 @@ import SwiftUI
 struct ForgeWidgetsBundle: WidgetBundle {
     var body: some Widget {
         RestLiveActivityWidget()
+        HomeWidget()
     }
 }
 

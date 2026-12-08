@@ -24,6 +24,7 @@ struct ForgeApp: App {
                     if DemoData.isEnabled { health.useDemoValues() } else { health.requestAccess() }
                     AppExpiry.scheduleReminder()
                     store.refreshReminders()
+                    store.updateWidget()
                     sync.push()
                 }
         }
@@ -61,6 +62,7 @@ struct RootView: View {
         }
         .onChange(of: store.settings) { _, _ in store.refreshReminders() }
         .onOpenURL { url in
+            if url.host?.lowercased() == "heute" { tab = 0; return }
             if let i = FoodImport.parse(url: url) { tab = 2; foodImport = i } else { badLink = true }
         }
         .sheet(item: $foodImport) { i in
