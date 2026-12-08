@@ -1,38 +1,90 @@
 import SwiftUI
 import Charts
 
+/// Zeitraum für die Übersicht (rollend, damit der Vergleich mit dem Zeitraum davor fair ist).
+enum StatsPeriod: Int, CaseIterable, Identifiable {
+    case week, month, quarter, year
+    var id: Int { rawValue }
+    var label: String {
+        switch self {
+        case .week: return "7 Tage"
+        case .month: return "30 Tage"
+        case .quarter: return "3 Monate"
+        case .year: return "Jahr"
+        }
+    }
+    var days: Int {
+        switch self {
+        case .week: return 7
+        case .month: return 30
+        case .quarter: return 91
+        case .year: return 365
+        }
+    }
+    var compareText: String {
+        switch self {
+        case .week: return "vs. Woche davor"
+        case .month: return "vs. 30 Tage davor"
+        case .quarter: return "vs. 3 Monate davor"
+        case .year: return "vs. Jahr davor"
+        }
+    }
+}
+
+enum StatsDest: Hashable {
+    case muscles, records, workouts
+}
+
 struct StatsView: View {
     @EnvironmentObject var store: AppStore
-    /// Startargument `-statsSegment N` nur für automatische Screenshots.
-    @State private var segment = UserDefaults.standard.integer(forKey: "statsSegment")
+    @State private var path = NavigationPath()
+    @State private var period: StatsPeriod = .month
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     HeadlineText(text: "Fortschritt", size: 36)
                         .padding(.top, 8)
-                    Picker("", selection: $segment) {
-                        Text("Übersicht").tag(0)
-                        Text("Rekorde").tag(1)
-                        Text("Muskeln").tag(2)
-                    }
-                    .pickerStyle(.segmented)
-
-                    if store.logs.isEmpty && segment != 2 {
-                        EmptyProgressPreview(showMuscles: { segment = 2 })
+                    if store.logs.isEmpty {
+                        EmptyProgressPreview(showMuscles: { path.append(StatsDest.muscles) })
                     } else {
-                        switch segment {
-                        case 0: OverviewSection()
-                        case 1: RecordsSection()
-                        default: MuscleSection()
+                        Picker("Zeitraum", selection: $period) {
+                            ForEach(StatsPeriod.allCases) { Text($0.label).tag($0) }
                         }
+                        .pickerStyle(.segmented)
+                        DashboardView(period: period)
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
             }
             .screenBackground()
+            .navigationDestination(for: StatsDest.self) { dest in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        switch dest {
+                        case .muscles:
+                            HeadlineText(text: "Muskeln", size: 30)
+                            MuscleSection()
+                        case .records:
+                            HeadlineText(text: "Rekorde", size: 30)
+                            RecordsSection()
+                        case .workouts:
+                            HeadlineText(text: "Alle Trainings", size: 30)
+                            WorkoutListSection(limit: nil)
+                        }
+                    }
+                    .padding(20)
+                }
+                .screenBackground()
+            }
+            .onAppear {
+                // Startargument `-statsSegment 2` nur für automatische Screenshots: direkt Muskeln öffnen.
+                if UserDefaults.standard.integer(forKey: "statsSegment") == 2 && path.isEmpty {
+                    path.append(StatsDest.muscles)
+                }
+            }
         }
     }
 }
@@ -101,103 +153,463 @@ private struct EmptyProgressPreview: View {
     }
 }
 
-// MARK: Übersicht
+// MARK: Übersicht (Dashboard)
 
-private struct OverviewSection: View {
+private struct DashboardView: View {
     @EnvironmentObject var store: AppStore
-
-    private func logs(monthOffset: Int) -> [WorkoutLog] {
-        let cal = Calendar.current
-        guard let ref = cal.date(byAdding: .month, value: monthOffset, to: Date()),
-              let interval = cal.dateInterval(of: .month, for: ref) else { return [] }
-        return store.logs.filter { interval.contains($0.start) }
-    }
-
-    /// Übungen mit der grössten Steigerung (e1RM) in den letzten 8 Wochen.
-    private var improvements: [(Exercise, Double, Double)] {
-        let since = Date().addingTimeInterval(-56 * 86400)
-        let ids = Set(store.logs.flatMap { $0.exercises.map(\.exerciseId) })
-        return ids.compactMap { id -> (Exercise, Double, Double)? in
-            let h = store.history(for: id)
-            guard let ex = store.exercise(id), h.count >= 2 else { return nil }
-            let baseline = h.last(where: { $0.date < since }) ?? h.first!
-            let now = h.suffix(3).map(\.e1rm).max() ?? 0
-            guard baseline.e1rm > 0 else { return nil }
-            return (ex, (now / baseline.e1rm - 1) * 100, now)
-        }
-        .sorted { $0.1 > $1.1 }
-    }
-
+    let period: StatsPeriod
+    @State private var metric = 0
     @State private var showReport = false
 
+    private var now: Date { Date() }
+    private func logs(_ from: Date, _ to: Date) -> [WorkoutLog] { store.logs.filter { $0.start >= from && $0.start < to } }
+
     var body: some View {
-        let this = logs(monthOffset: 0), last = logs(monthOffset: -1)
-        VStack(alignment: .leading, spacing: 14) {
+        let n = TimeInterval(period.days) * 86400
+        let current = logs(now.addingTimeInterval(-n), now.addingTimeInterval(1))
+        let previous = logs(now.addingTimeInterval(-2 * n), now.addingTimeInterval(-n))
+        let since = now.addingTimeInterval(-n)
+
+        VStack(alignment: .leading, spacing: 16) {
+            // 1. Kennzahlen mit Vergleich
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                tile("Trainings", "\(current.count)", "", Double(current.count), Double(previous.count))
+                tile("Zeit", hours(current), "h", current.reduce(0) { $0 + $1.duration }, previous.reduce(0) { $0 + $1.duration })
+                tile("Sätze", "\(current.reduce(0) { $0 + $1.workSetCount })", "",
+                     Double(current.reduce(0) { $0 + $1.workSetCount }), Double(previous.reduce(0) { $0 + $1.workSetCount }))
+                tile("Bewegt", tons(current), "t", current.reduce(0) { $0 + $1.volume }, previous.reduce(0) { $0 + $1.volume })
+            }
+            Text(period.compareText).font(.app(12)).foregroundStyle(.secondary)
+
+            // 2. Verlauf pro Woche / Monat
+            TrendChartCard(period: period, metric: $metric)
+
+            // 3. Kalender + Serie
+            CalendarCard()
+
+            // 4. Hauptübungen mit Mini-Kurve
+            MainExercisesCard(since: since)
+
+            // 5. Neue Rekorde
+            NewRecordsCard(since: since)
+
+            // 6. Muskeln kompakt
+            NavigationLink(value: StatsDest.muscles) {
+                MusclesCompactCard(since: since, days: period.days)
+            }
+            .buttonStyle(.plain)
+
+            // 7. Körpergewicht
+            WeightTrendCard(since: since)
+
+            // 8. Wochenbericht + Verlauf
             Button { showReport = true } label: {
                 Label("Wochenbericht ansehen", systemImage: "chart.bar.doc.horizontal")
             }
-            .buttonStyle(AccentButtonStyle())
+            .buttonStyle(OutlineButtonStyle())
             .sheet(isPresented: $showReport) { WeeklyReportView() }
 
-            SectionTitle(text: "Dieser Monat vs. letzter Monat")
-            HStack(spacing: 12) {
-                compare("Trainings", Double(this.count), Double(last.count), "")
-                compare("Sätze", Double(this.reduce(0) { $0 + $1.workSetCount }), Double(last.reduce(0) { $0 + $1.workSetCount }), "")
+            HStack {
+                SectionTitle(text: "Letzte Trainings")
+                NavigationLink(value: StatsDest.workouts) {
+                    Text("Alle").font(.app(13, .bold))
+                }
             }
-            compare("Bewegtes Gewicht", this.reduce(0) { $0 + $1.volume }, last.reduce(0) { $0 + $1.volume }, "kg")
+            WorkoutListSection(limit: 5)
+        }
+    }
 
-            SectionTitle(text: "Hier bist du stärker geworden", trailing: "8 Wochen")
-            let imp = improvements.prefix(8)
-            if imp.isEmpty {
-                Text("Trainiere jede Übung mindestens zweimal, dann erscheint hier dein Fortschritt.")
-                    .font(.app(14)).foregroundStyle(.secondary)
+    private func hours(_ l: [WorkoutLog]) -> String {
+        String(format: "%.1f", l.reduce(0) { $0 + $1.duration } / 3600)
+    }
+    private func tons(_ l: [WorkoutLog]) -> String {
+        String(format: "%.1f", l.reduce(0) { $0 + $1.volume } / 1000)
+    }
+
+    private func tile(_ title: String, _ value: String, _ unit: String, _ now: Double, _ before: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased()).font(.app(11, .bold)).tracking(1).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.app(28, .heavy, italic: true)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Text(unit).font(.app(13, .bold)).foregroundStyle(.secondary)
             }
-            ForEach(Array(imp), id: \.0.id) { ex, pct, now in
-                NavigationLink { ExerciseStatsView(exercise: ex) } label: {
-                    Card(padding: 14) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(ex.name).font(.app(16, .bold)).multilineTextAlignment(.leading)
-                                Text("Max. geschätzt: \(Fmt.weight(now.rounded())) kg").font(.app(13)).foregroundStyle(.secondary)
+            if before > 0 {
+                ChangeBadge(percent: (now / before - 1) * 100)
+            } else {
+                Text(now > 0 ? "Neu" : "–").font(.app(12, .bold)).foregroundStyle(.secondary).frame(height: 22)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle(radius: 18)
+    }
+}
+
+/// Balken pro Woche (beim Jahr pro Monat), aktuelle Woche hervorgehoben.
+private struct TrendChartCard: View {
+    @EnvironmentObject var store: AppStore
+    let period: StatsPeriod
+    @Binding var metric: Int
+
+    private struct Bucket: Identifiable {
+        let id = UUID()
+        let start: Date
+        let value: Double
+        let isCurrent: Bool
+    }
+
+    private var monthly: Bool { period == .year }
+
+    private var buckets: [Bucket] {
+        let cal = AppStore.weekCalendar
+        let unit: Calendar.Component = monthly ? .month : .weekOfYear
+        let count = monthly ? 12 : (period == .quarter ? 13 : 8)
+        guard let thisStart = cal.dateInterval(of: unit, for: Date())?.start else { return [] }
+        return (0..<count).reversed().compactMap { back in
+            guard let start = cal.date(byAdding: unit, value: -back, to: thisStart),
+                  let end = cal.date(byAdding: unit, value: 1, to: start) else { return nil }
+            let l = store.logs.filter { $0.start >= start && $0.start < end }
+            let v: Double
+            switch metric {
+            case 1: v = Double(l.reduce(0) { $0 + $1.workSetCount })
+            case 2: v = l.reduce(0) { $0 + $1.volume } / 1000
+            case 3: v = l.reduce(0) { $0 + $1.duration } / 3600
+            default: v = Double(l.count)
+            }
+            return Bucket(start: start, value: v, isCurrent: back == 0)
+        }
+    }
+
+    private var unitText: String { ["Trainings", "Sätze", "Tonnen", "Stunden"][metric] }
+
+    var body: some View {
+        let data = buckets
+        let avg = data.isEmpty ? 0 : data.map(\.value).reduce(0, +) / Double(data.count)
+        Card {
+            HStack {
+                SectionTitle(text: monthly ? "Pro Monat" : "Pro Woche")
+                Spacer()
+                Menu {
+                    Picker("", selection: $metric) {
+                        Text("Trainings").tag(0)
+                        Text("Sätze").tag(1)
+                        Text("Bewegtes Gewicht").tag(2)
+                        Text("Dauer").tag(3)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(unitText).font(.app(13, .bold))
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .bold))
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+                }
+                .foregroundStyle(.primary)
+            }
+            Chart {
+                ForEach(data) { b in
+                    BarMark(x: .value("Zeit", b.start, unit: monthly ? .month : .weekOfYear),
+                            y: .value(unitText, b.value))
+                        .foregroundStyle(b.isCurrent ? Theme.accent : Color.primary.opacity(0.35))
+                        .cornerRadius(5)
+                }
+                if avg > 0 {
+                    RuleMark(y: .value("Schnitt", avg))
+                        .foregroundStyle(Color.secondary)
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: monthly ? 6 : 4)) { _ in
+                    AxisValueLabel(format: monthly ? .dateTime.month(.abbreviated) : .dateTime.day().month(.defaultDigits))
+                }
+            }
+            .frame(height: 170)
+            Text("Gestrichelt: Schnitt \(String(format: metric >= 2 ? "%.1f" : "%.0f", avg)) \(unitText). Grün: \(monthly ? "dieser Monat" : "diese Woche").")
+                .font(.app(12)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Monatskalender: an welchen Tagen trainiert wurde (in der Farbe des Plans), plus Serie.
+private struct CalendarCard: View {
+    @EnvironmentObject var store: AppStore
+    @State private var monthOffset = 0
+
+    private static let monthFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_CH")
+        f.dateFormat = "LLLL yyyy"
+        return f
+    }()
+
+    var body: some View {
+        let cal = AppStore.weekCalendar
+        let ref = cal.date(byAdding: .month, value: monthOffset, to: Date()) ?? Date()
+        let month = cal.dateInterval(of: .month, for: ref) ?? DateInterval(start: Date(), duration: 86400)
+        let firstWeekday = (cal.component(.weekday, from: month.start) + 5) % 7   // Mo = 0
+        let dayCount = cal.range(of: .day, in: .month, for: month.start)?.count ?? 30
+        let monthLogs = store.logs.filter { month.contains($0.start) }
+
+        Card {
+            HStack {
+                Button { monthOffset -= 1 } label: { Image(systemName: "chevron.left") }
+                Spacer()
+                Text(Self.monthFormatter.string(from: month.start)).font(.app(16, .bold))
+                Spacer()
+                Button { monthOffset += 1 } label: { Image(systemName: "chevron.right") }
+                    .disabled(monthOffset >= 0).opacity(monthOffset >= 0 ? 0.3 : 1)
+            }
+            .foregroundStyle(.primary)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(["M", "D", "M", "D", "F", "S", "S"].indices, id: \.self) { i in
+                    Text(["M", "D", "M", "D", "F", "S", "S"][i]).font(.app(11, .bold)).foregroundStyle(.secondary)
+                }
+                ForEach(0..<(firstWeekday + dayCount), id: \.self) { cell in
+                    if cell < firstWeekday {
+                        Color.clear.frame(height: 30)
+                    } else {
+                        let dayNr = cell - firstWeekday + 1
+                        let date = cal.date(byAdding: .day, value: dayNr - 1, to: month.start) ?? month.start
+                        let log = monthLogs.first { cal.isDate($0.start, inSameDayAs: date) }
+                        let isToday = cal.isDateInToday(date)
+                        Text("\(dayNr)")
+                            .font(.app(12, .bold))
+                            .foregroundStyle(log != nil ? PlanPalette.onColor(store.planIndex(log?.planId)) : (isToday ? .primary : .secondary))
+                            .frame(maxWidth: .infinity).frame(height: 30)
+                            .background {
+                                if log != nil {
+                                    Circle().fill(PlanPalette.color(store.planIndex(log?.planId)))
+                                } else if isToday {
+                                    Circle().stroke(Color.primary, lineWidth: 1.5)
+                                }
                             }
-                            Spacer()
-                            ChangeBadge(percent: pct)
-                        }
                     }
                 }
-                .buttonStyle(.plain)
             }
+            HStack {
+                Label("\(monthLogs.count) Trainings", systemImage: "dumbbell.fill").font(.app(13, .bold))
+                Spacer()
+                Label("\(store.streakWeeks) Wochen am Stück", systemImage: "flame.fill").font(.app(13, .bold))
+            }
+            .foregroundStyle(.secondary)
+        }
+    }
+}
 
-            SectionTitle(text: "Verlauf")
-            ForEach(store.sortedLogs.prefix(30)) { log in
+/// Die meist trainierten Übungen im Zeitraum, mit Mini-Kurve des geschätzten Maximums.
+private struct MainExercisesCard: View {
+    @EnvironmentObject var store: AppStore
+    let since: Date
+
+    var body: some View {
+        var counts: [String: Int] = [:]
+        for log in store.logs where log.start >= since {
+            for le in log.exercises where !le.workSets.isEmpty { counts[le.exerciseId, default: 0] += 1 }
+        }
+        let top = counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(5).map(\.key)
+        return Card {
+            SectionTitle(text: "Deine Hauptübungen", trailing: "Max. geschätzt")
+            if top.isEmpty {
+                Text("In diesem Zeitraum noch keine Übungen.").font(.app(14)).foregroundStyle(.secondary)
+            }
+            ForEach(top, id: \.self) { id in
+                if let ex = store.exercise(id) {
+                    row(ex)
+                    if id != top.last { Divider() }
+                }
+            }
+        }
+    }
+
+    private func row(_ ex: Exercise) -> some View {
+        let h = store.history(for: ex.id)
+        let recent = Array(h.suffix(10))
+        let baseline = h.last(where: { $0.date < since }) ?? h.first
+        let nowBest = h.suffix(2).map(\.e1rm).max() ?? 0
+        var pct: Double? = nil
+        if let b = baseline, b.e1rm > 0, h.count >= 2 { pct = (nowBest / b.e1rm - 1) * 100 }
+        return NavigationLink { ExerciseStatsView(exercise: ex) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ex.name).font(.app(15, .bold)).lineLimit(1).multilineTextAlignment(.leading)
+                    Text("\(Fmt.weight(nowBest.rounded())) kg").font(.app(13)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Chart {
+                    ForEach(Array(recent.enumerated()), id: \.offset) { i, p in
+                        LineMark(x: .value("i", i), y: .value("kg", p.e1rm))
+                            .interpolationMethod(.monotone)
+                            .foregroundStyle(Theme.accent)
+                            .lineStyle(StrokeStyle(lineWidth: 2.5))
+                    }
+                }
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
+                .chartYScale(domain: .automatic(includesZero: false))
+                .frame(width: 70, height: 30)
+                if let pct { ChangeBadge(percent: pct) }
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Neue persönliche Rekorde (geschätztes Maximum höher als je zuvor).
+private struct NewRecordsCard: View {
+    @EnvironmentObject var store: AppStore
+    let since: Date
+
+    private struct PR: Identifiable {
+        let id = UUID()
+        let exercise: Exercise
+        let date: Date
+        let set: LoggedSet
+        let gain: Double
+    }
+
+    private var records: [PR] {
+        let ids = Set(store.logs.flatMap { $0.exercises.map(\.exerciseId) })
+        var result: [PR] = []
+        for id in ids {
+            guard let ex = store.exercise(id) else { continue }
+            var best = 0.0
+            for p in store.history(for: id) {
+                if best > 0 && p.e1rm > best && p.date >= since,
+                   let top = p.sets.max(by: { Progression.e1RM(weight: $0.weight, reps: $0.reps) < Progression.e1RM(weight: $1.weight, reps: $1.reps) }) {
+                    result.append(PR(exercise: ex, date: p.date, set: top, gain: p.e1rm - best))
+                }
+                best = max(best, p.e1rm)
+            }
+        }
+        return result.sorted { $0.date > $1.date }
+    }
+
+    var body: some View {
+        let prs = records
+        Card {
+            HStack {
+                SectionTitle(text: "Neue Rekorde", trailing: nil)
+                Spacer()
+                Text("\(prs.count)").font(.app(13, .bold)).foregroundStyle(.secondary)
+                NavigationLink(value: StatsDest.records) { Text("Alle").font(.app(13, .bold)) }
+            }
+            if prs.isEmpty {
+                Text("Noch kein neuer Rekord in diesem Zeitraum. Schaffst du mehr Wiederholungen oder Gewicht als je zuvor, erscheint er hier.")
+                    .font(.app(13)).foregroundStyle(.secondary)
+            }
+            ForEach(prs.prefix(5)) { pr in
+                HStack(spacing: 12) {
+                    Image(systemName: "trophy.fill").foregroundStyle(Theme.onAccent)
+                        .frame(width: 32, height: 32)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pr.exercise.name).font(.app(15, .bold)).lineLimit(1)
+                        Text("\(Fmt.weight(pr.set.weight)) kg × \(pr.set.reps) · \(Fmt.dayFormatter.string(from: pr.date))")
+                            .font(.app(12)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("+\(Fmt.weight(pr.gain.rounded())) kg").font(.app(13, .bold)).foregroundStyle(Theme.accent)
+                }
+            }
+        }
+    }
+}
+
+/// Körperbild klein + was zu wenig trainiert wurde.
+private struct MusclesCompactCard: View {
+    @EnvironmentObject var store: AppStore
+    let since: Date
+    let days: Int
+
+    var body: some View {
+        let values = Progression.setsPerMuscle(store.logs.filter { $0.start >= since }, custom: store.customExercises)
+        let perWeek = values.mapValues { $0 / max(1, Double(days) / 7) }
+        let planned = store.plannedSetsPerMuscle.filter { $0.value > 0 }.map(\.key)
+        let low = planned.filter { (perWeek[$0] ?? 0) < 10 }.sorted { (perWeek[$0] ?? 0) < (perWeek[$1] ?? 0) }.prefix(3)
+        let topMuscles = perWeek.sorted { $0.value > $1.value }.prefix(3).map(\.key.name)
+        return Card {
+            HStack {
+                SectionTitle(text: "Muskeln", trailing: "Sätze pro Woche")
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
+            }
+            MuscleMapView(values: perWeek, maxValue: 16)
+                .frame(height: 230)
+            if !topMuscles.isEmpty {
+                Text("Am meisten: \(topMuscles.joined(separator: ", "))").font(.app(13, .bold))
+            }
+            if !low.isEmpty {
+                Text("Unter 10 Sätzen: " + low.map { "\($0.name) (\(String(format: "%.0f", perWeek[$0] ?? 0)))" }.joined(separator: ", "))
+                    .font(.app(13)).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Gewichtsverlauf im Zeitraum.
+private struct WeightTrendCard: View {
+    @EnvironmentObject var store: AppStore
+    let since: Date
+
+    var body: some View {
+        let pts = store.body.filter { $0.weight != nil && $0.date >= since }.sorted { $0.date < $1.date }
+        if pts.count >= 2, let first = pts.first?.weight, let last = pts.last?.weight {
+            Card {
+                SectionTitle(text: "Körpergewicht")
+                HStack(alignment: .firstTextBaseline) {
+                    BigNumber(value: Fmt.weight(last), unit: "kg", size: 28)
+                    Spacer()
+                    let diff = last - first
+                    Text("\(diff >= 0 ? "+" : "")\(String(format: "%.1f", diff)) kg")
+                        .font(.app(14, .bold)).foregroundStyle(diff >= 0 ? Theme.accent : .secondary)
+                }
+                Chart {
+                    ForEach(pts) { e in
+                        LineMark(x: .value("Datum", e.date), y: .value("kg", e.weight ?? 0))
+                            .interpolationMethod(.monotone)
+                            .foregroundStyle(Color.primary)
+                        PointMark(x: .value("Datum", e.date), y: .value("kg", e.weight ?? 0))
+                            .foregroundStyle(Theme.accent).symbolSize(30)
+                    }
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .frame(height: 120)
+            }
+        }
+    }
+}
+
+/// Liste der Trainings (neueste zuerst).
+private struct WorkoutListSection: View {
+    @EnvironmentObject var store: AppStore
+    let limit: Int?
+
+    var body: some View {
+        let list = limit.map { Array(store.sortedLogs.prefix($0)) } ?? store.sortedLogs
+        VStack(spacing: 0) {
+            ForEach(list) { log in
                 NavigationLink { WorkoutDetailView(log: log) } label: {
-                    HStack {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 3).fill(PlanPalette.color(store.planIndex(log.planId))).frame(width: 5, height: 36)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(log.planName).font(.app(16, .bold))
-                            Text("\(Fmt.dayFormatter.string(from: log.start)) · \(Fmt.duration(log.duration))\(log.source == "watch" ? " · ⌚︎" : "")")
+                            Text("\(Fmt.dayFormatter.string(from: log.start)) · \(Fmt.duration(log.duration))\(log.avgHeartRate.map { " · ♥︎ \(Int($0))" } ?? "")")
                                 .font(.app(13)).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text("\(log.workSetCount) Sätze").font(.app(14, .bold))
                         Image(systemName: "chevron.right").foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 10)
                 }
                 .buttonStyle(.plain)
-                Divider()
+                if log.id != list.last?.id { Divider() }
             }
         }
-    }
-
-    private func compare(_ title: String, _ now: Double, _ before: Double, _ unit: String) -> some View {
-        Card {
-            SectionTitle(text: title)
-            HStack(alignment: .firstTextBaseline) {
-                BigNumber(value: Fmt.number(now), unit: unit, label: "Vormonat: \(Fmt.number(before))", size: 30)
-                Spacer()
-                if before > 0 { ChangeBadge(percent: (now / before - 1) * 100) }
-            }
-        }
+        .padding(.horizontal, 14)
+        .cardStyle()
     }
 }
 
