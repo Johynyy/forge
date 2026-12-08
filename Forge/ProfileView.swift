@@ -132,6 +132,10 @@ struct ProfileView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        Toggle("Trainings in Apple Health speichern", isOn: $store.settings.saveToHealth)
+                            .font(.app(15)).tint(Theme.accent)
+                        Text("Erscheint als „Krafttraining“ in Health und in der Fitness-App. Nimmst du gleichzeitig mit der Training-App auf der Uhr auf, hier ausschalten, sonst ist es doppelt.")
+                            .font(.app(12)).foregroundStyle(.secondary)
                         Text("Erlaubnisse ändern: In der Health-App oben rechts auf dein Profilbild → Apps → FORGE.")
                             .font(.app(12)).foregroundStyle(.secondary)
                         Text("Grösse und Geburtsjahr nutzt die Ernährung, falls Apple Health noch nicht genug Daten hat.")

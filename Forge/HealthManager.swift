@@ -25,7 +25,8 @@ final class HealthManager: ObservableObject {
             HKCategoryType(.sleepAnalysis),
             HKObjectType.workoutType()
         ]
-        store.requestAuthorization(toShare: [], read: read) { [weak self] _, _ in
+        // Schreiben: nur Trainings (damit sie in Health und der Fitness-App erscheinen).
+        store.requestAuthorization(toShare: [HKObjectType.workoutType()], read: read) { [weak self] _, _ in
             self?.refresh()
         }
     }
@@ -222,6 +223,29 @@ final class HealthManager: ObservableObject {
         liveHeartRate = nil
         liveHeartDate = nil
         liveHeartSource = nil
+    }
+
+    // MARK: Training in Apple Health speichern
+
+    /// Speichert ein Handy-Training als „Traditionelles Krafttraining“.
+    /// Kalorien werden nicht dazu geschrieben, damit sie nicht doppelt gezählt werden (die Uhr misst sie schon).
+    func saveWorkout(start: Date, end: Date, planName: String, sets: Int, volume: Double) {
+        guard available, !DemoData.isEnabled,
+              store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else { return }
+        let config = HKWorkoutConfiguration()
+        config.activityType = .traditionalStrengthTraining
+        config.locationType = .indoor
+        let builder = HKWorkoutBuilder(healthStore: store, configuration: config, device: .local())
+        builder.beginCollection(withStart: start) { ok, _ in
+            guard ok else { return }
+            builder.addMetadata([HKMetadataKeyWorkoutBrandName: "FORGE · \(planName)",
+                                 "FORGESets": sets, "FORGEVolumeKg": Int(volume)]) { _, _ in
+                builder.endCollection(withEnd: end) { ok, _ in
+                    guard ok else { return }
+                    builder.finishWorkout { _, _ in }
+                }
+            }
+        }
     }
 }
 

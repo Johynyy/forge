@@ -428,6 +428,9 @@ struct PhoneWorkoutView: View {
         if log.exercises.isEmpty { dismiss(); return }
         store.addLog(log)
         store.refreshReminders()
+        if store.settings.saveToHealth {
+            health.saveWorkout(start: log.start, end: log.end, planName: log.planName, sets: log.workSetCount, volume: log.volume)
+        }
         withAnimation { finished = log }
         health.stopLiveHeart()
         loadHeart(for: log, retry: true)
