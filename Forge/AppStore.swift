@@ -287,6 +287,10 @@ final class AppStore: ObservableObject {
     var allExercises: [Exercise] { ExerciseLibrary.all(custom: customExercises) }
 
     var sortedLogs: [WorkoutLog] { logs.sorted { $0.start > $1.start } }
+    var trainedToday: Bool { logs.contains { Calendar.current.isDateInToday($0.start) } }
+
+    /// Erinnerungen neu planen (z. B. nach einem Training, damit heute keine mehr kommt).
+    func refreshReminders() { Reminders.apply(settings, trainedToday: trainedToday) }
     var lastSets: [String: [LoggedSet]] { Progression.lastSetsByExercise(logs) }
     var lastFeelings: [String: String] { Progression.lastFeelingByExercise(logs) }
 

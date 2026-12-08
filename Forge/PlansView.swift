@@ -41,6 +41,8 @@ struct PlansView: View {
                     Text("Tipp: Plan lange drücken zum Bearbeiten, Verschieben oder Löschen.")
                         .font(.app(12)).foregroundStyle(.secondary)
 
+                    TrainingDaysCard()
+
                     Button { editing = WorkoutPlan(name: "") } label: {
                         Label("Neuer Plan", systemImage: "plus")
                     }

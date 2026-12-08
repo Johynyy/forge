@@ -231,6 +231,8 @@ struct CalorieRing: View {
 /// Wochen-Leiste Mo–So: farbiger Punkt pro Training (Farbe des Plans), heute umrandet.
 struct WeekStrip: View {
     let days: [(date: Date, planIndices: [Int])]
+    /// Geplante Wochentage (1 = So … 7 = Sa) werden gestrichelt markiert.
+    var plannedWeekdays: [Int] = []
 
     private static let letter: DateFormatter = {
         let f = DateFormatter()
@@ -262,6 +264,12 @@ struct WeekStrip: View {
                         }
                     }
                     .frame(width: 36, height: 36)
+                    .overlay {
+                        let planned = !trained && plannedWeekdays.contains(Calendar.current.component(.weekday, from: day.date))
+                        if planned {
+                            Circle().stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+                        }
+                    }
                     .overlay(Circle().stroke(isToday ? Color.primary : .clear, lineWidth: 2).padding(-3))
                 }
                 .frame(maxWidth: .infinity)

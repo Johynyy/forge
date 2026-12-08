@@ -368,6 +368,7 @@ struct PhoneWorkoutView: View {
         let log = model.makeLog(end: Date(), avgHR: nil, maxHR: nil, energy: nil, source: "phone")
         if log.exercises.isEmpty { dismiss(); return }
         store.addLog(log)
+        store.refreshReminders()
         withAnimation { finished = log }
         health.stopLiveHeart()
         loadHeart(for: log, retry: true)

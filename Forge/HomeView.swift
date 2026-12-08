@@ -66,7 +66,7 @@ struct HomeView: View {
                                     .padding(.top, 8)
                             }
                         }
-                        WeekStrip(days: store.weekDays)
+                        WeekStrip(days: store.weekDays, plannedWeekdays: store.settings.trainingDays)
                         HStack(spacing: 0) {
                             weekStat("\(store.weekLogs.count)/3", "Trainings")
                             weekStat("\(store.weekLogs.reduce(0) { $0 + $1.workSetCount })", "Sätze")

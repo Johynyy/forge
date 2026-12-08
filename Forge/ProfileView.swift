@@ -178,27 +178,9 @@ struct ProfileView: View {
                         SectionTitle(text: "Erinnerungen")
                         Toggle("Wochenbericht am Sonntag (18:00)", isOn: $store.settings.weeklyReport).font(.app(15)).tint(Theme.accent)
                         Toggle("Abends ans Essen erinnern (20:00)", isOn: $store.settings.mealReminder).font(.app(15)).tint(Theme.accent)
-                        Toggle("Trainingstage", isOn: $store.settings.trainingReminder).font(.app(15)).tint(Theme.accent)
-                        if store.settings.trainingReminder {
-                            HStack(spacing: 6) {
-                                ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { d in
-                                    let on = store.settings.trainingDays.contains(d)
-                                    Button {
-                                        if on { store.settings.trainingDays.removeAll { $0 == d } } else { store.settings.trainingDays.append(d) }
-                                    } label: {
-                                        Text(["", "So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d])
-                                            .font(.app(13, .bold))
-                                            .foregroundStyle(on ? Theme.onAccent : .primary)
-                                            .frame(maxWidth: .infinity).frame(height: 36)
-                                            .background(on ? Theme.accent : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            Stepper("Uhrzeit: \(store.settings.trainingHour):00", value: $store.settings.trainingHour, in: 5...22)
-                                .font(.app(15))
-                        }
                     }
+
+                    TrainingDaysCard()
 
                     // App
                     Card {
@@ -242,7 +224,6 @@ struct ProfileView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
-            .onChange(of: store.settings) { _, s in Reminders.apply(s) }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 switch result {
                 case .success(let file):

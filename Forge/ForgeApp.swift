@@ -23,7 +23,7 @@ struct ForgeApp: App {
                 .onAppear {
                     if DemoData.isEnabled { health.useDemoValues() } else { health.requestAccess() }
                     AppExpiry.scheduleReminder()
-                    Reminders.apply(store.settings)
+                    store.refreshReminders()
                     sync.push()
                 }
         }
@@ -31,6 +31,7 @@ struct ForgeApp: App {
 }
 
 struct RootView: View {
+    @EnvironmentObject var store: AppStore
     /// Start-Tab per Startargument `-startTab N` (für automatische Screenshots).
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
     /// Essen, das per forge://essen-Link geöffnet wurde.
@@ -58,6 +59,7 @@ struct RootView: View {
             if DemoData.isEnabled, let link = UserDefaults.standard.string(forKey: "demoFoodLink"),
                let i = FoodImport.parse(text: link) { tab = 2; foodImport = i }
         }
+        .onChange(of: store.settings) { _, _ in store.refreshReminders() }
         .onOpenURL { url in
             if let i = FoodImport.parse(url: url) { tab = 2; foodImport = i } else { badLink = true }
         }
