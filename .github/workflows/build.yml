@@ -160,8 +160,13 @@ jobs:
           echo "PID=$PID"
           if [ -n "$PID" ] && [ "$PID" != "-" ]; then
             sample "$PID" 3 -file sample.txt >/dev/null 2>&1 || true
-            sed -n '/Call graph:/,/Total number in stack/p' sample.txt | grep -E "Forge|closure|View|body" | head -120 || true
+            # Hauptthread: tiefste Zeilen mit eigenem Code bzw. SwiftUI zeigen, wo die Zeit verbraucht wird
+            awk '/Call graph:/{f=1} f&&/Thread_/{n++} n>1{exit} f' sample.txt | grep -E "Forge.debug.dylib|AttributeGraph|SwiftUI" | sed -E 's/\[0x[0-9a-f]+\]//' | awk '{print length($0) " " $0}' | sort -n | cut -d' ' -f2- | tail -60 || true
+            echo "--- häufigste Funktionen (Sort by top of stack)"
+            sed -n '/Sort by top of stack/,/Binary Images/p' sample.txt | head -25 || true
           fi
+          sleep 20
+          xcrun simctl io "$UDID" screenshot shots/light-tab1-late.png || true
           echo "=== Crash-Reports"
           for f in $(ls -t ~/Library/Logs/DiagnosticReports/Forge* 2>/dev/null | head -2); do
             echo "--- $f"; python3 - "$f" <<'PY'
