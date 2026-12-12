@@ -155,6 +155,13 @@ jobs:
           xcrun simctl launch --console-pty "$UDID" "$BID" -demoData YES -startTab 1 > console.txt 2>&1 &
           sleep 12
           echo "=== Konsole"; tail -60 console.txt || true
+          echo "=== Hängt die App? Sample des Hauptthreads"
+          PID=$(xcrun simctl spawn "$UDID" launchctl list | awk -v b="UIKitApplication:$BID" 'index($3,b)==1 {print $1}' | head -1)
+          echo "PID=$PID"
+          if [ -n "$PID" ] && [ "$PID" != "-" ]; then
+            sample "$PID" 3 -file sample.txt >/dev/null 2>&1 || true
+            sed -n '/Call graph:/,/Total number in stack/p' sample.txt | grep -E "Forge|closure|View|body" | head -120 || true
+          fi
           echo "=== Crash-Reports"
           for f in $(ls -t ~/Library/Logs/DiagnosticReports/Forge* 2>/dev/null | head -2); do
             echo "--- $f"; python3 - "$f" <<'PY'
