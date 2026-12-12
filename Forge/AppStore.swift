@@ -146,6 +146,7 @@ final class AppStore: ObservableObject {
         migratePlansToMachines()
         migrateAddAbs()
         migrateArmSupersets()
+        migratePlanDecember()
         if DemoData.isEnabled {
             plans = SamplePlans.all
             logs = DemoData.logs(for: plans, custom: customExercises)
@@ -224,6 +225,24 @@ final class AppStore: ObservableObject {
             ex.insert(contentsOf: [tri, bi], at: min(at, ex.count))
             plans[p].exercises = ex
         }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    /// Einmalig: neuer Plan (Tag A Montag, Tag B Donnerstag, Tag C Samstag). Eigene Notizen (z. B. Sitzhöhe)
+    /// werden pro Übung übernommen. Der Verlauf bleibt vollständig erhalten.
+    private func migratePlanDecember() {
+        let key = "migration-plan-2026-12-v2"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        var notes: [String: String] = [:]
+        for p in plans { for e in p.exercises where !e.note.isEmpty { notes[e.exerciseId] = e.note } }
+        var fresh = SamplePlans.all
+        for p in fresh.indices {
+            for e in fresh[p].exercises.indices {
+                if let n = notes[fresh[p].exercises[e].exerciseId] { fresh[p].exercises[e].note = n }
+            }
+        }
+        plans = fresh
+        settings.trainingDays = [2, 5, 7]   // Montag, Donnerstag, Samstag
         UserDefaults.standard.set(true, forKey: key)
     }
 

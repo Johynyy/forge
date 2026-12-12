@@ -26,6 +26,8 @@ struct DraftExercise: Identifiable, Codable, Hashable {
     var note: String? = nil
     /// Seit 3 Trainings kein Fortschritt.
     var plateau: Bool? = nil
+    /// „Worauf achten“ aus dem Plan.
+    var cue: String? = nil
 }
 
 /// Laufendes Training. Wird auf Handy und Uhr gleich verwendet.
@@ -75,7 +77,8 @@ final class WorkoutSessionModel: ObservableObject {
                                  increment: inc, suggestionNote: stalled ? "Stillstand" : note, sets: sets,
                                  supersetWithNext: pe.supersetWithNext == true ? true : nil,
                                  note: planNote.isEmpty ? nil : planNote,
-                                 plateau: stalled ? true : nil)
+                                 plateau: stalled ? true : nil,
+                                 cue: pe.cue)
         }
         // Letzte Übung kann keinen Supersatz mit einer „nächsten“ haben.
         if let last = exercises.indices.last { exercises[last].supersetWithNext = nil }

@@ -160,6 +160,8 @@ struct PlanExercise: Identifiable, Codable, Hashable {
     /// Supersatz: direkt nach dieser Übung ohne Pause die nächste Übung im Plan, dann erst Pause.
     /// Optional, damit ältere gespeicherte Pläne weiter gelesen werden können.
     var supersetWithNext: Bool? = nil
+    /// „Worauf achten“: Tipp zur Ausführung, im Training sichtbar.
+    var cue: String? = nil
 }
 
 extension WorkoutPlan {
@@ -174,6 +176,10 @@ struct WorkoutPlan: Identifiable, Codable, Hashable {
     var id = UUID()
     var name: String
     var exercises: [PlanExercise] = []
+    /// Kurze Erklärung zum Plan (z. B. warum diese Reihenfolge).
+    var info: String? = nil
+    /// Geschätzte Dauer, z. B. „ca. 60–65 Min“.
+    var durationText: String? = nil
 }
 
 // MARK: - Protokoll

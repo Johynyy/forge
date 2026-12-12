@@ -95,7 +95,7 @@ struct PlansView: View {
     /// „Ganzkörper A“ → „A“, „Push“ → „P“, „Oberkörper 2“ → „2“.
     private func badge(_ name: String) -> String {
         let words = name.split(separator: " ").map(String.init).filter { $0.first?.isLetter == true || $0.first?.isNumber == true }
-        if let last = words.last, words.count > 1, last.count <= 2 { return last.uppercased() }
+        if words.count > 1, let short = words.last(where: { $0.count <= 2 }) { return short.uppercased() }
         return String(words.first?.first ?? "•").uppercased()
     }
 
@@ -144,7 +144,7 @@ struct PlanDetailView: View {
                         let ci = store.planIndex(plan.id)
                         VStack(alignment: .leading, spacing: 10) {
                             HeadlineText(text: plan.name, size: 34)
-                            Text("\(plan.exercises.count) Übungen · \(plan.exercises.reduce(0) { $0 + $1.sets }) Arbeitssätze")
+                            Text("\(plan.exercises.count) Übungen · \(plan.exercises.reduce(0) { $0 + $1.sets }) Arbeitssätze\(plan.durationText.map { " · \($0)" } ?? "")")
                                 .font(.app(15, .bold)).opacity(0.75)
                             Button { running = plan } label: {
                                 Label("Auf dem Handy starten", systemImage: "play.fill")
@@ -159,6 +159,13 @@ struct PlanDetailView: View {
                         .foregroundStyle(PlanPalette.onColor(ci))
                         .padding(20)
                         .background(PlanPalette.color(ci), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        if let info = plan.info {
+                            Label(info, systemImage: "lightbulb.fill")
+                                .font(.app(14))
+                                .padding(14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .cardStyle(radius: 18)
+                        }
                         HStack {
                             Text("Übung antippen für Ausführung und Muskeln.")
                                 .font(.app(13)).foregroundStyle(.secondary)

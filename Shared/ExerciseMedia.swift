@@ -32,11 +32,24 @@ enum ExerciseMedia {
         "seitheben-kurzhantel": "Side_Lateral_Raise",
         "trizepsdruecken-am-kabel-seil": "Triceps_Pushdown_-_Rope_Attachment",
         "trizepsdruecken-am-kabel-stange": "Triceps_Pushdown",
+        "wadenheben-an-der-beinpresse": "Calf_Press_On_The_Leg_Press_Machine",
+        "hip-thrust-maschine": "Barbell_Hip_Thrust",
+        "klimmzuege-maschine-unterstuetzt": "Band_Assisted_Pull-Up",
+        "seitheben-am-kabel-einarmig": "Cable_Seated_Lateral_Raise",
+        "rueckenstrecker-hyperextension": "Hyperextensions_Back_Extensions",
+        "wadenheben-stehend-maschine": "Standing_Calf_Raises",
+        "beinheben-im-stuetz-captain-s-chair": "Knee_Hip_Raise_On_Parallel_Bars",
+        "beinheben-liegend": "Flat_Bench_Lying_Leg_Raise",
+        "hammer-strength-brustpresse": "Leverage_Chest_Press",
         "ueberkopf-trizepsstrecken-am-kabel-seil": "Cable_Rope_Overhead_Triceps_Extension"
     ]
 
     /// Übungen, bei denen die Abbildung eine sehr ähnliche Variante zeigt.
     static let similarNote: [String: String] = [
+        "hip-thrust-maschine": "Abbildung zeigt die gleiche Bewegung mit Langhantel. An der Maschine: Rücken an das Polster, Gurt bzw. Polster über die Hüfte, oben 1 Sekunde den Po anspannen.",
+        "klimmzuege-maschine-unterstuetzt": "Abbildung zeigt die gleiche Bewegung mit Gummiband. An der Maschine kniest oder stehst du auf der Plattform, die dich unterstützt.",
+        "seitheben-am-kabel-einarmig": "Abbildung zeigt die Bewegung beidarmig im Sitzen. Du machst sie einarmig im Stehen, Kabel unten, Arm seitlich bis Schulterhöhe.",
+        "hammer-strength-brustpresse": "Abbildung zeigt eine ähnliche Brustpresse mit Hebelarmen.",
         "rudern-sitzend-maschine": "Abbildung zeigt die gleiche Bewegung am Kabelzug.",
         "low-row-maschine": "Abbildung zeigt die gleiche Zugbewegung am Kabelzug. An der Maschine: Brust ans Polster, Griffe tief Richtung Hüfte ziehen, Ellbogen nah am Körper.",
         "seitheben-stehend-maschine": "Abbildung zeigt die gleiche Bewegung mit Kurzhanteln. An der Maschine: Höhe so einstellen, dass die Schultern auf Höhe der Drehachse sind."

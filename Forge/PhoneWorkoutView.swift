@@ -230,6 +230,19 @@ struct PhoneWorkoutView: View {
                 .background(Theme.carbs.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
 
+            if let cue = ex.cue, !cue.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("WORAUF ACHTEN").font(.app(11, .bold)).tracking(1.2).foregroundStyle(color)
+                    Text(cue).font(.app(14)).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4).padding(.vertical, 10)
+                }
+            }
+
             Button {
                 noteText = ex.note ?? ""
                 editingNote = e
