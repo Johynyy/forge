@@ -7,8 +7,51 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+            .glassCard(radius: 24)
+    }
+}
+
+/// Glas-Karte: halbtransparent über dem leuchtenden Hintergrund, mit feinem Lichtrand oben.
+struct GlassCardModifier: ViewModifier {
+    var radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(Theme.card.opacity(scheme == .dark ? 0.62 : 0.72))
+                }
+            }
+            .overlay(
+                shape.stroke(LinearGradient(colors: [Color.primary.opacity(scheme == .dark ? 0.16 : 0.10),
+                                                     Color.primary.opacity(0.03)],
+                                            startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.06), radius: 18, y: 8)
+    }
+}
+
+extension View {
+    func glassCard(radius: CGFloat = 24) -> some View { modifier(GlassCardModifier(radius: radius)) }
+}
+
+/// Leuchtender Hintergrund: dunkel mit weichen Farbflächen (Signalfarbe oben links, Violett oben rechts).
+struct AuroraBackground: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let strength = scheme == .dark ? 1.0 : 0.6
+        ZStack {
+            Theme.background
+            RadialGradient(colors: [Theme.accent.opacity(0.22 * strength), .clear],
+                           center: UnitPoint(x: 0.0, y: 0.0), startRadius: 0, endRadius: 420)
+            RadialGradient(colors: [PlanPalette.colors[1].opacity(0.20 * strength), .clear],
+                           center: UnitPoint(x: 1.05, y: 0.12), startRadius: 0, endRadius: 380)
+            RadialGradient(colors: [PlanPalette.colors[3].opacity(0.08 * strength), .clear],
+                           center: UnitPoint(x: 0.2, y: 1.0), startRadius: 0, endRadius: 420)
+        }
+        .ignoresSafeArea()
     }
 }
 
@@ -17,10 +60,15 @@ struct SectionTitle: View {
     var trailing: String? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(text.uppercased())
-                .font(.app(13, .bold))
-                .tracking(1.2)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 7) {
+                Circle().fill(Theme.accent).frame(width: 6, height: 6)
+                    .shadow(color: Theme.accent.opacity(0.8), radius: 4)
+                    .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 1 }
+                Text(text.uppercased())
+                    .font(.app(13, .bold))
+                    .tracking(1.6)
+                    .foregroundStyle(.secondary)
+            }
             Spacer()
             if let trailing {
                 Text(trailing).font(.app(13)).foregroundStyle(.secondary)
@@ -54,7 +102,14 @@ struct Chip: View {
             .font(.app(13, .bold))
             .padding(.horizontal, 12).padding(.vertical, 7)
             .foregroundStyle(filled ? Theme.onAccent : .primary)
-            .background(filled ? Theme.accent : Color.primary.opacity(0.07), in: Capsule())
+            .background {
+                if filled {
+                    Capsule().fill(Theme.accent).shadow(color: Theme.accent.opacity(0.45), radius: 8, y: 2)
+                } else {
+                    Capsule().fill(.ultraThinMaterial)
+                }
+            }
+            .overlay(Capsule().stroke(Color.primary.opacity(filled ? 0 : 0.10), lineWidth: 1))
     }
 }
 
@@ -131,13 +186,12 @@ struct ExerciseInfoView: View {
 
 extension View {
     func screenBackground() -> some View {
-        self.scrollContentBackground(.hidden).background(Theme.background.ignoresSafeArea())
+        self.scrollContentBackground(.hidden).background(AuroraBackground())
     }
 
     /// Einheitliche Karten-Optik für eigene Flächen (gleiche Ecken + feine Kante wie Card).
     func cardStyle(radius: CGFloat = 22) -> some View {
-        self.background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+        self.glassCard(radius: radius)
     }
 }
 
@@ -148,11 +202,14 @@ struct GlowBackground: View {
     var body: some View {
         ZStack {
             Theme.card
-            RadialGradient(colors: [color.opacity(0.55), color.opacity(0.0)], center: .topTrailing, startRadius: 10, endRadius: 360)
-            LinearGradient(colors: [color.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [color.opacity(0.65), color.opacity(0.0)], center: .topTrailing, startRadius: 10, endRadius: 380)
+            RadialGradient(colors: [color.opacity(0.25), .clear], center: .bottomLeading, startRadius: 0, endRadius: 300)
+            LinearGradient(colors: [color.opacity(0.14), .clear], startPoint: .top, endPoint: .bottom)
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(color.opacity(0.35), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .stroke(LinearGradient(colors: [color.opacity(0.7), color.opacity(0.15)], startPoint: .topTrailing, endPoint: .bottomLeading), lineWidth: 1.2))
+        .shadow(color: color.opacity(0.25), radius: 24, y: 10)
     }
 }
 

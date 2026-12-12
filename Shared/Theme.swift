@@ -12,11 +12,11 @@ enum Theme {
     #if os(iOS)
     /// Dunkel: tiefes Schwarz mit leicht abgesetzten Karten. Hell: weisse Karten auf hellgrauem Grund.
     static let card = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.085, green: 0.085, blue: 0.095, alpha: 1)
+        ? UIColor(red: 0.075, green: 0.078, blue: 0.09, alpha: 1)
         : UIColor.white })
     static let background = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor.black
-        : UIColor(red: 0.95, green: 0.95, blue: 0.96, alpha: 1) })
+        ? UIColor(red: 0.02, green: 0.02, blue: 0.03, alpha: 1)
+        : UIColor(red: 0.95, green: 0.95, blue: 0.965, alpha: 1) })
     /// Feine Kante um Karten.
     static let hairline = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(white: 1, alpha: 0.07)
@@ -59,12 +59,21 @@ extension Font {
 struct HeadlineText: View {
     let text: String
     var size: CGFloat = 34
+    /// Kleiner Akzentstrich unter grossen Seitentiteln.
+    var accentBar: Bool = true
     var body: some View {
-        Text(text.uppercased())
-            .font(.app(size, .heavy, italic: true, relativeTo: .largeTitle))
-            .tracking(-0.5)
-            .lineLimit(2)
-            .minimumScaleFactor(0.6)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text.uppercased())
+                .font(.app(size * 1.06, .heavy, italic: true, relativeTo: .largeTitle))
+                .tracking(-1)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+            if accentBar && size >= 30 {
+                Capsule()
+                    .fill(LinearGradient(colors: [Theme.accent, Theme.accent.opacity(0.0)], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: 56, height: 4)
+            }
+        }
     }
 }
 
@@ -77,9 +86,14 @@ struct AccentButtonStyle: ButtonStyle {
             .frame(maxWidth: compact ? nil : .infinity)
             .padding(.vertical, compact ? 10 : 16)
             .padding(.horizontal, compact ? 16 : 20)
-            .background(Theme.accent, in: Capsule())
-            .opacity(configuration.isPressed ? 0.75 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .background(
+                Capsule().fill(LinearGradient(colors: [Theme.accent, Color(red: 0.95, green: 1.0, blue: 0.42)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing))
+            )
+            .overlay(Capsule().stroke(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.0)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: Theme.accent.opacity(configuration.isPressed ? 0.15 : 0.45), radius: configuration.isPressed ? 6 : 16, y: 6)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 
@@ -88,10 +102,12 @@ struct OutlineButtonStyle: ButtonStyle {
         configuration.label
             .font(.app(15, .bold))
             .foregroundStyle(.primary)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 16)
-            .overlay(Capsule().stroke(Color.primary.opacity(0.25), lineWidth: 1.5))
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .padding(.vertical, 11)
+            .padding(.horizontal, 18)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.primary.opacity(0.14), lineWidth: 1))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 

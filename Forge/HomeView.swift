@@ -205,8 +205,10 @@ struct HomeView: View {
                 .font(.app(17, .bold))
                 .foregroundStyle(PlanPalette.onColor(i))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(color, in: Capsule())
+                .padding(.vertical, 16)
+                .background(Capsule().fill(LinearGradient(colors: [color, color.opacity(0.82)], startPoint: .leading, endPoint: .trailing)))
+                .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1))
+                .shadow(color: color.opacity(0.5), radius: 16, y: 6)
             }
             .buttonStyle(.plain)
             HStack(spacing: 6) {
@@ -217,13 +219,30 @@ struct HomeView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(GlowBackground(color: color))
+        .background(alignment: .bottomTrailing) {
+            ZStack(alignment: .bottomTrailing) {
+                GlowBackground(color: color)
+                Text(planLetter(plan.name))
+                    .font(.app(190, .heavy, italic: true))
+                    .foregroundStyle(color.opacity(0.13))
+                    .offset(x: 10, y: 40)
+                    .clipped()
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        }
+    }
+
+    /// „Tag A – Montag“ → „A“
+    private func planLetter(_ name: String) -> String {
+        let words = name.split(separator: " ").map(String.init).filter { $0.first?.isLetter == true }
+        return (words.last(where: { $0.count <= 2 }) ?? String(name.prefix(1))).uppercased()
     }
 
     private func infoPill(_ text: String) -> some View {
         Text(text).font(.app(13, .bold))
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(Color.primary.opacity(0.08), in: Capsule())
+            .padding(.horizontal, 11).padding(.vertical, 6)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.primary.opacity(0.10), lineWidth: 1))
     }
 
     private var energyCard: some View {

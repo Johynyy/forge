@@ -31,7 +31,7 @@ struct PhoneWorkoutView: View {
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            AuroraBackground()
             if let finished {
                 WorkoutSummaryView(log: finished, color: color, birthYear: store.settings.birthYear,
                                    healthAvailable: health.available) { feeling in
@@ -310,8 +310,9 @@ struct PhoneWorkoutView: View {
             }
         }
         .padding(16)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(color.opacity(0.7), lineWidth: 1.5))
+        .glassCard(radius: 24)
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(color.opacity(0.75), lineWidth: 1.5))
+        .shadow(color: color.opacity(0.25), radius: 18, y: 6)
     }
 
     private func stepperBox(_ label: String, value: Binding<Double>, step: Double, decimals: Bool) -> some View {
