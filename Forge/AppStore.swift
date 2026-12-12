@@ -65,11 +65,15 @@ private struct AppData: Codable {
     var foods: [FoodEntry] = []
     var water: [String: Int] = [:]
     var bodyScans: [BodyScan] = []
+    /// Geräte im eigenen Gym (nil = noch nie gespeichert → Liste aus den Fotos).
+    var gym: [GymMachine]? = nil
 
     init(plans: [WorkoutPlan], logs: [WorkoutLog], customExercises: [Exercise], body: [BodyEntry],
-         settings: AppSettings, seeded: Bool, foods: [FoodEntry], water: [String: Int], bodyScans: [BodyScan]) {
+         settings: AppSettings, seeded: Bool, foods: [FoodEntry], water: [String: Int], bodyScans: [BodyScan],
+         gym: [GymMachine]? = nil) {
         self.plans = plans; self.logs = logs; self.customExercises = customExercises; self.body = body
         self.settings = settings; self.seeded = seeded; self.foods = foods; self.water = water; self.bodyScans = bodyScans
+        self.gym = gym
     }
 
     init(from decoder: Decoder) throws {
@@ -83,6 +87,7 @@ private struct AppData: Codable {
         foods = try c.decodeIfPresent([FoodEntry].self, forKey: .foods) ?? []
         water = try c.decodeIfPresent([String: Int].self, forKey: .water) ?? [:]
         bodyScans = try c.decodeIfPresent([BodyScan].self, forKey: .bodyScans) ?? []
+        gym = try c.decodeIfPresent([GymMachine].self, forKey: .gym)
     }
 }
 
@@ -96,6 +101,7 @@ final class AppStore: ObservableObject {
     @Published var foods: [FoodEntry] = [] { didSet { changed() } }
     @Published var water: [String: Int] = [:] { didSet { changed() } }
     @Published var bodyScans: [BodyScan] = [] { didSet { changed() } }
+    @Published var gym: [GymMachine] = [] { didSet { changed() } }
 
     var onChange: (() -> Void)?
     private var loading = true
@@ -118,6 +124,7 @@ final class AppStore: ObservableObject {
                 foods = decoded.foods
                 water = decoded.water
                 bodyScans = decoded.bodyScans
+                gym = decoded.gym ?? GymDefaults.load()
             } else {
                 // Datei nicht lesbar: Sicherheitskopie anlegen, bevor irgendetwas überschrieben wird.
                 let backup = url.deletingLastPathComponent()
@@ -143,11 +150,16 @@ final class AppStore: ObservableObject {
             plans = SamplePlans.all
             seeded = true
         }
+        if gym.isEmpty && !UserDefaults.standard.bool(forKey: "gym-seeded") { gym = GymDefaults.load() }
+        UserDefaults.standard.set(true, forKey: "gym-seeded")
         migratePlansToMachines()
         migrateAddAbs()
         migrateArmSupersets()
+        migrateAssignMachines()
         if DemoData.isEnabled {
             plans = SamplePlans.all
+            gym = GymDefaults.load()
+            assignUniqueMachines()
             logs = DemoData.logs(for: plans, custom: customExercises)
             body = DemoData.body
             foods = DemoData.foods
@@ -227,6 +239,40 @@ final class AppStore: ObservableObject {
         UserDefaults.standard.set(true, forKey: key)
     }
 
+    // MARK: Mein Gym
+
+    func machine(_ id: String?) -> GymMachine? { id.flatMap { i in gym.first { $0.id == i } } }
+
+    /// Geräte, an denen eine Übung möglich ist (direkt zugeordnete zuerst).
+    func machines(for exerciseId: String) -> [GymMachine] {
+        guard let ex = exercise(exerciseId) else { return [] }
+        let direct = gym.filter { $0.exerciseIds.contains(exerciseId) }
+        let group = gym.filter { !$0.exerciseIds.contains(exerciseId) && $0.covers(ex) }
+        return direct + group
+    }
+
+    /// Gibt es die Übung in meinem Gym? (Körpergewicht und eigene Übungen zählen immer.)
+    func inMyGym(_ ex: Exercise) -> Bool {
+        ex.isCustom || ex.equipment == .koerpergewicht || gym.contains { $0.covers(ex) }
+    }
+
+    /// Einmalig: Passt zu einer Plan-Übung genau ein sicher erkanntes Gerät, wird es automatisch eingetragen.
+    private func migrateAssignMachines() {
+        let key = "migration-machines-assign-v1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        assignUniqueMachines()
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    private func assignUniqueMachines() {
+        for p in plans.indices {
+            for e in plans[p].exercises.indices where plans[p].exercises[e].machineId == nil {
+                let candidates = machines(for: plans[p].exercises[e].exerciseId).filter { !$0.unsure }
+                if candidates.count == 1 { plans[p].exercises[e].machineId = candidates[0].id }
+            }
+        }
+    }
+
     private func changed() {
         guard !loading, !DemoData.isEnabled else { return }
         save()
@@ -252,7 +298,7 @@ final class AppStore: ObservableObject {
     /// Backup-Datei zum Teilen (z. B. in iCloud Drive oder per AirDrop auf den Mac). Fotos sind nicht enthalten.
     func makeBackupFile() -> URL? {
         let data = AppData(plans: plans, logs: logs, customExercises: customExercises, body: body,
-                           settings: settings, seeded: seeded, foods: foods, water: water, bodyScans: bodyScans)
+                           settings: settings, seeded: seeded, foods: foods, water: water, bodyScans: bodyScans, gym: gym)
         guard let encoded = try? JSONEncoder.forge.encode(data) else { return nil }
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("FORGE-Backup-\(f.string(from: Date())).json")
@@ -283,6 +329,7 @@ final class AppStore: ObservableObject {
         foods = decoded.foods
         water = decoded.water
         bodyScans = decoded.bodyScans
+        if let g = decoded.gym { gym = g }
         loading = false
         save()
         onChange?()
@@ -301,7 +348,7 @@ final class AppStore: ObservableObject {
 
     private func save() {
         let data = AppData(plans: plans, logs: logs, customExercises: customExercises, body: body,
-                           settings: settings, seeded: seeded, foods: foods, water: water, bodyScans: bodyScans)
+                           settings: settings, seeded: seeded, foods: foods, water: water, bodyScans: bodyScans, gym: gym)
         if let encoded = try? JSONEncoder.forge.encode(data) {
             try? encoded.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             dailyAutoCopy(encoded)

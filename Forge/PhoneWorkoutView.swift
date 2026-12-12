@@ -21,9 +21,16 @@ struct PhoneWorkoutView: View {
     @State private var noteText = ""
 
     init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]], feelings: [String: String] = [:],
-         plateaus: Set<String> = [], deload: Bool = false) {
-        _model = StateObject(wrappedValue: WorkoutSessionModel(plan: plan, custom: custom, lastSets: lastSets, feelings: feelings,
-                                                               plateaus: plateaus, deload: deload))
+         plateaus: Set<String> = [], deload: Bool = false, machines: [GymMachine] = []) {
+        let m = WorkoutSessionModel(plan: plan, custom: custom, lastSets: lastSets, feelings: feelings,
+                                    plateaus: plateaus, deload: deload)
+        for (i, pe) in plan.exercises.enumerated() {
+            if let id = pe.machineId, let machine = machines.first(where: { $0.id == id }) {
+                m.setMachine(i, name: machine.title, start: machine.startWeight, increment: machine.increment,
+                             planHasIncrement: pe.increment != nil)
+            }
+        }
+        _model = StateObject(wrappedValue: m)
     }
 
     private var color: Color { PlanPalette.color(store.planIndex(model.planId)) }
@@ -195,6 +202,17 @@ struct PhoneWorkoutView: View {
                 Chip(text: ex.supersetWithNext == true ? "Ohne Pause →" : "Pause \(Fmt.duration(TimeInterval(ex.restSeconds)))")
                 if let note = ex.suggestionNote { Chip(text: note, filled: note.hasPrefix("Stärker")) }
             }
+            if let machine = ex.machineName {
+                HStack(spacing: 8) {
+                    Image(systemName: "mappin.and.ellipse").foregroundStyle(color)
+                    Text(machine).font(.app(14, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    if let s = ex.machineStart, s > 0 {
+                        Text("Start \(Fmt.weight(s)) kg").font(.app(12, .bold))
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Color.primary.opacity(0.07), in: Capsule())
+                    }
+                }
+            }
             let partners = model.supersetPartners(of: e)
             if !partners.isEmpty {
                 HStack(spacing: 10) {
@@ -288,7 +306,14 @@ struct PhoneWorkoutView: View {
     private func currentSetCard(_ e: Int, _ s: Int) -> some View {
         let ex = model.exercises[e]
         return VStack(alignment: .leading, spacing: 12) {
-            Text(setTitle(ex, s)).font(.app(12, .bold)).tracking(1.2).foregroundStyle(color)
+            HStack {
+                Text(setTitle(ex, s)).font(.app(12, .bold)).tracking(1.2).foregroundStyle(color)
+                Spacer()
+                if let start = ex.machineStart, start > 0 {
+                    Text("Gesamt mit Gerät: \(Fmt.weight(ex.sets[s].weight + start)) kg")
+                        .font(.app(12, .bold)).foregroundStyle(.secondary)
+                }
+            }
             HStack(spacing: 12) {
                 stepperBox("KG", value: $model.exercises[e].sets[s].weight, step: ex.increment, decimals: true)
                 stepperBox("WDH", value: Binding(get: { Double(model.exercises[e].sets[s].reps) },

@@ -49,6 +49,27 @@ struct PlansView: View {
                     .buttonStyle(AccentButtonStyle())
                     .padding(.top, 4)
 
+                    SectionTitle(text: "Mein Gym")
+                    NavigationLink { MyGymView() } label: {
+                        Card {
+                            HStack(spacing: 14) {
+                                Image(systemName: "building.2.fill")
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundStyle(Theme.onAccent)
+                                    .frame(width: 44, height: 44)
+                                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Geräte in meinem Gym").font(.app(17, .bold))
+                                    Text("\(store.gym.count) Geräte · Startgewichte · Räume")
+                                        .font(.app(13)).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+
                     SectionTitle(text: "Übungen")
                     Button { showLibrary = true } label: {
                         Card {
@@ -198,6 +219,13 @@ struct PlanDetailView: View {
                                                 Label("Ausführung ansehen", systemImage: "play.circle.fill")
                                                     .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
                                             }
+                                            if let m = store.machine(pe.machineId) {
+                                                Label(m.title + (m.startWeight.map { " · Start \(Fmt.weight($0)) kg" } ?? ""), systemImage: "mappin.and.ellipse")
+                                                    .font(.app(12, .bold)).foregroundStyle(.secondary)
+                                            } else if !store.gym.isEmpty && store.machines(for: pe.exerciseId).isEmpty {
+                                                Label("Gerät nicht in „Mein Gym“", systemImage: "questionmark.circle")
+                                                    .font(.app(12, .bold)).foregroundStyle(Theme.carbs)
+                                            }
                                             if !pe.note.isEmpty {
                                                 Label(pe.note, systemImage: "pin.fill").font(.app(12, .bold)).foregroundStyle(.secondary)
                                             }
@@ -238,7 +266,7 @@ struct PlanDetailView: View {
                 }
                 .fullScreenCover(item: $running) {
                     PhoneWorkoutView(plan: $0, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings,
-                                     plateaus: store.plateauExercises, deload: store.isDeloadActive)
+                                     plateaus: store.plateauExercises, deload: store.isDeloadActive, machines: store.gym)
                 }
             } else {
                 EmptyState(icon: "trash", title: "Plan gelöscht", text: "")
@@ -308,6 +336,7 @@ struct PlanEditorView: View {
 }
 
 struct PlanExerciseEditor: View {
+    @EnvironmentObject var store: AppStore
     @Binding var pe: PlanExercise
     let exercise: Exercise?
     @State private var expanded = false
@@ -339,6 +368,16 @@ struct PlanExerciseEditor: View {
                         value: Binding(get: { pe.increment ?? exercise?.equipment.defaultIncrement ?? 2.5 },
                                        set: { pe.increment = $0 }),
                         in: 0.5...20, step: 0.5)
+                let options = store.machines(for: pe.exerciseId)
+                Picker("Gerät", selection: Binding(get: { pe.machineId ?? "" }, set: { pe.machineId = $0.isEmpty ? nil : $0 })) {
+                    Text("Keins gewählt").tag("")
+                    ForEach(options) { m in
+                        Text(m.title + (m.startWeight.map { " · Start \(Fmt.weight($0)) kg" } ?? "")).tag(m.id)
+                    }
+                    if let id = pe.machineId, !options.contains(where: { $0.id == id }), let m = store.machine(id) {
+                        Text(m.title).tag(m.id)
+                    }
+                }
                 Toggle("Supersatz mit nächster Übung", isOn: Binding(get: { pe.supersetWithNext == true },
                                                                       set: { pe.supersetWithNext = $0 ? true : nil }))
                     .tint(Theme.accent)

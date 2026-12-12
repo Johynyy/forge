@@ -26,6 +26,9 @@ struct DraftExercise: Identifiable, Codable, Hashable {
     var note: String? = nil
     /// Seit 3 Trainings kein Fortschritt.
     var plateau: Bool? = nil
+    /// Gerät aus „Mein Gym“ und sein Startgewicht (Schlitten/Hebel ohne Scheiben).
+    var machineName: String? = nil
+    var machineStart: Double? = nil
 }
 
 /// Laufendes Training. Wird auf Handy und Uhr gleich verwendet.
@@ -80,6 +83,14 @@ final class WorkoutSessionModel: ObservableObject {
         // Letzte Übung kann keinen Supersatz mit einer „nächsten“ haben.
         if let last = exercises.indices.last { exercises[last].supersetWithNext = nil }
         if deload { applyDeload() }
+    }
+
+    /// Gerät für eine Übung setzen (nur Handy). Ein eigener Gewichtsschritt des Geräts gilt, wenn der Plan keinen hat.
+    func setMachine(_ e: Int, name: String, start: Double?, increment: Double?, planHasIncrement: Bool) {
+        guard exercises.indices.contains(e) else { return }
+        exercises[e].machineName = name
+        exercises[e].machineStart = start
+        if let inc = increment, inc > 0, !planHasIncrement { exercises[e].increment = inc }
     }
 
     /// Lockere Woche: Gewicht −10 % und etwa halb so viele Arbeitssätze (mind. 1).
