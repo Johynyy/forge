@@ -13,7 +13,7 @@ struct AppSettings: Codable, Hashable {
     var surplus: Int = 400
     var mealReminder = false
     /// Wochentage fürs Training (1 = Sonntag, 2 = Montag … 7 = Samstag).
-    var trainingDays: [Int] = [2, 4, 6]
+    var trainingDays: [Int] = [2, 5, 7]
     var trainingHour: Int = 17
     var waterGoal: Int = 2500
     /// "gemini" (gratis) oder "claude" (eigener Schlüssel, kostenpflichtig).
