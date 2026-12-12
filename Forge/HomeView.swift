@@ -165,7 +165,7 @@ struct HomeView: View {
             .sheet(isPresented: $showReport) { WeeklyReportView() }
             .fullScreenCover(item: $activePlan) { plan in
                 PhoneWorkoutView(plan: plan, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings,
-                                 plateaus: store.plateauExercises, deload: store.isDeloadActive, machines: store.gym)
+                                 plateaus: store.plateauExercises, deload: store.isDeloadActive)
             }
         }
     }

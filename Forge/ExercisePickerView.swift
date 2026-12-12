@@ -12,13 +12,11 @@ struct ExercisePickerView: View {
     @State private var selected: [String] = []
     @State private var info: Exercise?
     @State private var creating = false
-    @AppStorage("pickerOnlyMyGym") private var onlyMyGym = false
 
     private var filtered: [Exercise] {
         store.allExercises.filter { ex in
             (region == nil || ex.primary.contains { $0.region == region }) &&
             (equipment == nil || ex.equipment == equipment) &&
-            (!onlyMyGym || store.inMyGym(ex)) &&
             (query.isEmpty || ex.name.localizedCaseInsensitiveContains(query) ||
              ex.primary.contains { $0.name.localizedCaseInsensitiveContains(query) })
         }
@@ -29,9 +27,6 @@ struct ExercisePickerView: View {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        if !store.gym.isEmpty {
-                            Button { onlyMyGym.toggle() } label: { Chip(text: "Nur mein Gym", filled: onlyMyGym) }
-                        }
                         Button { region = nil } label: { Chip(text: "Alle", filled: region == nil) }
                         ForEach(MuscleRegion.allCases) { r in
                             Button { region = region == r ? nil : r } label: { Chip(text: r.name, filled: region == r) }

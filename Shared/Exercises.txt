@@ -67,7 +67,6 @@ Kreuzheben (Sumo)|ge|qu,ad,ur,bb|LH|C
 Defizit-Kreuzheben|ur|ge,bb,qu|LH|C
 Rack Pulls|ur|ge,tz,or|LH|C
 Trap-Bar-Kreuzheben|qu|ge,ur,bb,tz|S|C
-Kreuzheben (Maschine)|ge|bb,ur,qu|M|C
 Rückenstrecker (Hyperextension)|ur|ge,bb|KG|I
 Rückenstrecker mit Gewicht|ur|ge,bb|S|I
 Rückenstrecker (Maschine)|ur|ge|M|I

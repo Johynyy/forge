@@ -160,8 +160,6 @@ struct PlanExercise: Identifiable, Codable, Hashable {
     /// Supersatz: direkt nach dieser Übung ohne Pause die nächste Übung im Plan, dann erst Pause.
     /// Optional, damit ältere gespeicherte Pläne weiter gelesen werden können.
     var supersetWithNext: Bool? = nil
-    /// Gerät aus „Mein Gym“, an dem die Übung gemacht wird.
-    var machineId: String? = nil
 }
 
 extension WorkoutPlan {
