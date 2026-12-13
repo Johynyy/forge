@@ -41,6 +41,11 @@ enum ExerciseMedia {
         "beinheben-im-stuetz-captain-s-chair": "Knee_Hip_Raise_On_Parallel_Bars",
         "beinheben-liegend": "Flat_Bench_Lying_Leg_Raise",
         "hammer-strength-brustpresse": "Leverage_Chest_Press",
+        "butterfly-maschine": "Butterfly",
+        "bizepscurls-maschine": "Machine_Bicep_Curl",
+        "scottcurls-maschine": "Machine_Preacher_Curls",
+        "hammercurls-am-kabel-seil": "Cable_Hammer_Curls_-_Rope_Attachment",
+        "klimmzuege": "Pullups",
         "ueberkopf-trizepsstrecken-am-kabel-seil": "Cable_Rope_Overhead_Triceps_Extension"
     ]
 

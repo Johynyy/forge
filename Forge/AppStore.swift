@@ -13,7 +13,7 @@ struct AppSettings: Codable, Hashable {
     var surplus: Int = 400
     var mealReminder = false
     /// Wochentage fürs Training (1 = Sonntag, 2 = Montag … 7 = Samstag).
-    var trainingDays: [Int] = [2, 5, 7]
+    var trainingDays: [Int] = [2, 4, 7]
     var trainingHour: Int = 17
     var waterGoal: Int = 2500
     /// "gemini" (gratis) oder "claude" (eigener Schlüssel, kostenpflichtig).
@@ -147,6 +147,7 @@ final class AppStore: ObservableObject {
         migrateAddAbs()
         migrateArmSupersets()
         migratePlanDecember()
+        migratePlanDecemberCorrect()
         if DemoData.isEnabled {
             plans = SamplePlans.all
             logs = DemoData.logs(for: plans, custom: customExercises)
@@ -243,6 +244,23 @@ final class AppStore: ObservableObject {
         }
         plans = fresh
         settings.trainingDays = [2, 5, 7]   // Montag, Donnerstag, Samstag
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    /// Einmalig: der richtige Plan (A Samstag, B Montag, C Mittwoch/Donnerstag). Notizen pro Übung bleiben.
+    private func migratePlanDecemberCorrect() {
+        let key = "migration-plan-2026-12-v3"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        var notes: [String: String] = [:]
+        for p in plans { for e in p.exercises where !e.note.isEmpty { notes[e.exerciseId] = e.note } }
+        var fresh = SamplePlans.all
+        for p in fresh.indices {
+            for e in fresh[p].exercises.indices {
+                if let n = notes[fresh[p].exercises[e].exerciseId] { fresh[p].exercises[e].note = n }
+            }
+        }
+        plans = fresh
+        settings.trainingDays = [7, 2, 4]   // Samstag, Montag, Mittwoch
         UserDefaults.standard.set(true, forKey: key)
     }
 

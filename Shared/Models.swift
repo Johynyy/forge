@@ -162,6 +162,9 @@ struct PlanExercise: Identifiable, Codable, Hashable {
     var supersetWithNext: Bool? = nil
     /// „Worauf achten“: Tipp zur Ausführung, im Training sichtbar.
     var cue: String? = nil
+    /// Erklärvideo (YouTube-Link) und wer es gemacht hat.
+    var videoURL: String? = nil
+    var videoSource: String? = nil
 }
 
 extension WorkoutPlan {

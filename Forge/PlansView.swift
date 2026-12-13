@@ -201,6 +201,13 @@ struct PlanDetailView: View {
                                                       systemImage: "arrow.triangle.2.circlepath")
                                                     .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
                                             }
+                                            if let v = pe.videoURL, let url = URL(string: v) {
+                                                Link(destination: url) {
+                                                    Label("Video · \(pe.videoSource ?? "YouTube")", systemImage: "play.rectangle.fill")
+                                                        .font(.app(12, .bold))
+                                                }
+                                                .foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
+                                            }
                                             if ExerciseMedia.hasImages(pe.exerciseId) {
                                                 Label("Ausführung ansehen", systemImage: "play.circle.fill")
                                                     .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))

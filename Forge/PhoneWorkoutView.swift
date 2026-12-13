@@ -184,6 +184,14 @@ struct PhoneWorkoutView: View {
                 Text("ÜBUNG \(e + 1) VON \(model.exercises.count)")
                     .font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
                 Spacer()
+                if let v = ex.videoURL, let url = URL(string: v) {
+                    Link(destination: url) {
+                        Label(ex.videoSource.map { "Video · \($0)" } ?? "Video", systemImage: "play.rectangle.fill")
+                            .font(.app(13, .bold))
+                    }
+                    .foregroundStyle(color)
+                    .padding(.trailing, 8)
+                }
                 Button { info = store.exercise(ex.exerciseId) } label: {
                     Label("Info", systemImage: "info.circle").font(.app(13, .bold))
                 }

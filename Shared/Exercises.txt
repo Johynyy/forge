@@ -129,6 +129,7 @@ Konzentrationscurls|bi||KH|I
 Scottcurls (SZ-Stange)|bi||SZ|I
 Scottcurls einarmig (Kurzhantel)|bi||KH|I
 Scottcurls (Maschine)|bi||M|I
+Bizepscurls (Maschine)|bi||M|I
 Bizepsmaschine|bi||M|I
 Kabelcurls (Stange)|bi|ua|K|I
 Kabelcurls einarmig|bi||K|I
