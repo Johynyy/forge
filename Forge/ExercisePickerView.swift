@@ -53,12 +53,14 @@ struct ExercisePickerView: View {
             ToolbarItem(placement: .primaryAction) {
                 Button { creating = true } label: { Image(systemName: "plus") }.accessibilityLabel("Eigene Übung erstellen")
             }
+        }
+        .safeAreaInset(edge: .bottom) {
             if selectionMode {
-                ToolbarItem(placement: .bottomBar) {
-                    Button(selected.isEmpty ? "Übungen antippen" : "\(selected.count) hinzufügen") { onDone(selected); dismiss() }
-                        .fontWeight(.semibold)
-                        .disabled(selected.isEmpty)
-                }
+                Button(selected.isEmpty ? "Übungen antippen" : "\(selected.count) hinzufügen") { onDone(selected); dismiss() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(selected.isEmpty)
+                    .padding(.horizontal, Space.page).padding(.vertical, 8)
+                    .background(Theme.background.ignoresSafeArea(edges: .bottom))
             }
         }
         .sheet(item: $info) { ExerciseInfoView(exercise: $0) }
