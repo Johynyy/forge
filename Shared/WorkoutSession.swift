@@ -30,6 +30,16 @@ struct DraftExercise: Identifiable, Codable, Hashable {
     var cue: String? = nil
     var videoURL: String? = nil
     var videoSource: String? = nil
+    /// Kürzeste Pause bei einem Bereich (z. B. 90 bei „90–120 s“).
+    var restMin: Int? = nil
+    var perSide: Bool? = nil
+    /// Sätze vom letzten Mal als Text, z. B. „50 kg × 12, 12, 11“.
+    var lastTime: String? = nil
+
+    var repText: String { "\(repMin)–\(repMax)\(perSide == true ? " pro Seite" : "")" }
+    var restText: String { Fmt.rest(restSeconds, min: restMin) }
+    var doneCount: Int { sets.filter(\.done).count }
+    var isDone: Bool { sets.allSatisfy(\.done) }
 }
 
 /// Laufendes Training. Wird auf Handy und Uhr gleich verwendet.
@@ -37,11 +47,15 @@ final class WorkoutSessionModel: ObservableObject {
     let planId: UUID?
     let planName: String
     let start: Date
+    /// Letzter abgeschlossener Satz. Wird ein Training später fertig gespeichert, zählt diese Zeit als Ende.
+    private(set) var lastActivity: Date
 
     @Published var exercises: [DraftExercise]
     @Published var currentExercise = 0
     @Published var currentSet = 0
     @Published var restEnd: Date?
+    /// Ab hier darfst du weitermachen (Untergrenze der Pause, z. B. nach 90 von 120 Sekunden).
+    @Published var restReady: Date?
     @Published var restTotal: Int = 0
 
     /// Tagesform ("top", "normal", "leicht").
@@ -50,15 +64,16 @@ final class WorkoutSessionModel: ObservableObject {
     /// Lockere Woche (Deload) aktiv.
     @Published var isDeload = false
 
-    init(plan: WorkoutPlan, custom: [Exercise], lastSets: [String: [LoggedSet]], feelings: [String: String] = [:],
+    init(plan: WorkoutPlan, custom: [Exercise], last: [String: LoggedExercise], feelings: [String: String] = [:],
          plateaus: Set<String> = [], deload: Bool = false) {
         planId = plan.id
         planName = plan.name
         start = Date()
+        lastActivity = start
         exercises = plan.exercises.map { pe in
             let ex = ExerciseLibrary.exercise(pe.exerciseId, custom: custom)
             let inc = pe.increment ?? ex?.equipment.defaultIncrement ?? 2.5
-            let suggestion = Progression.suggest(planExercise: pe, exercise: ex, lastSets: lastSets[pe.exerciseId],
+            let suggestion = Progression.suggest(planExercise: pe, exercise: ex, last: last[pe.exerciseId],
                                                  feeling: feelings[pe.exerciseId])
             let workWeight = suggestion?.weight ?? 0
             let workReps = suggestion?.reps ?? pe.repMin
@@ -69,22 +84,63 @@ final class WorkoutSessionModel: ObservableObject {
             }
             sets += (0..<max(1, pe.sets)).map { _ in DraftSet(type: .normal, weight: workWeight, reps: workReps) }
             var note: String?
-            if let s = suggestion {
-                note = s.increased ? "Stärker geworden: +\(Fmt.weight(inc)) kg" : "Ziel: \(s.reps) Wdh."
-            }
+            if let s = suggestion { note = s.increased ? "Mehr Gewicht" : "Ziel \(s.reps) Wdh." }
             let stalled = plateaus.contains(pe.exerciseId) && suggestion?.increased != true
             let planNote = pe.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let before = last[pe.exerciseId].map { Fmt.sets($0.workSets) }
             return DraftExercise(exerciseId: pe.exerciseId, name: ex?.name ?? pe.exerciseId,
                                  restSeconds: pe.restSeconds, repMin: pe.repMin, repMax: pe.repMax,
                                  increment: inc, suggestionNote: stalled ? "Stillstand" : note, sets: sets,
                                  supersetWithNext: pe.supersetWithNext == true ? true : nil,
                                  note: planNote.isEmpty ? nil : planNote,
                                  plateau: stalled ? true : nil,
-                                 cue: pe.cue, videoURL: pe.videoURL, videoSource: pe.videoSource)
+                                 cue: pe.cue, videoURL: pe.videoURL, videoSource: pe.videoSource,
+                                 restMin: pe.restMin, perSide: pe.perSide, lastTime: before)
         }
         // Letzte Übung kann keinen Supersatz mit einer „nächsten“ haben.
         if let last = exercises.indices.last { exercises[last].supersetWithNext = nil }
         if deload { applyDeload() }
+    }
+
+    // MARK: Zwischenspeichern (falls iOS die App während des Trainings beendet)
+
+    struct Snapshot: Codable {
+        var planId: UUID?
+        var planName: String
+        var start: Date
+        var lastActivity: Date
+        var exercises: [DraftExercise]
+        var currentExercise: Int
+        var currentSet: Int
+        var restEnd: Date?
+        var restReady: Date?
+        var restTotal: Int
+        var readiness: String?
+        var isDeload: Bool
+
+        var doneSets: Int { exercises.reduce(0) { $0 + $1.doneCount } }
+        var totalSets: Int { exercises.reduce(0) { $0 + $1.sets.count } }
+    }
+
+    var snapshot: Snapshot {
+        Snapshot(planId: planId, planName: planName, start: start, lastActivity: lastActivity, exercises: exercises,
+                 currentExercise: currentExercise, currentSet: currentSet, restEnd: restEnd, restReady: restReady,
+                 restTotal: restTotal, readiness: readiness, isDeload: isDeload)
+    }
+
+    init(snapshot s: Snapshot) {
+        planId = s.planId
+        planName = s.planName
+        start = s.start
+        lastActivity = s.lastActivity
+        exercises = s.exercises
+        currentExercise = s.exercises.indices.contains(s.currentExercise) ? s.currentExercise : 0
+        currentSet = s.currentSet
+        restTotal = s.restTotal
+        readiness = s.readiness
+        isDeload = s.isDeload
+        if let end = s.restEnd, end > Date() { restEnd = end; restReady = s.restReady }
+        if currentDraftSet == nil { moveToNextOpen() }
     }
 
     /// Lockere Woche: Gewicht −10 % und etwa halb so viele Arbeitssätze (mind. 1).
@@ -115,6 +171,25 @@ final class WorkoutSessionModel: ObservableObject {
         }
         exercises[e].plateau = nil
         exercises[e].suggestionNote = "Neu aufbauen: −10 %"
+    }
+
+    /// Gewicht ändern. Die folgenden offenen Sätze mit demselben Gewicht ziehen mit,
+    /// damit man es pro Übung nur einmal einstellen muss.
+    func setWeight(_ weight: Double, exercise e: Int, set s: Int) {
+        guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s) else { return }
+        let new = max(0, weight), old = exercises[e].sets[s]
+        guard new != old.weight else { return }
+        for i in exercises[e].sets.indices where i >= s {
+            let set = exercises[e].sets[i]
+            if i == s || (!old.done && !set.done && set.type == old.type && set.weight == old.weight) {
+                exercises[e].sets[i].weight = new
+            }
+        }
+    }
+
+    func setReps(_ reps: Int, exercise e: Int, set s: Int) {
+        guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s) else { return }
+        exercises[e].sets[s].reps = min(999, max(0, reps))
     }
 
     /// Alle Übungen im selben Supersatz wie e (in Reihenfolge). Ohne Supersatz nur [e].
@@ -149,13 +224,20 @@ final class WorkoutSessionModel: ObservableObject {
     }
 
     var totalSets: Int { exercises.reduce(0) { $0 + $1.sets.count } }
-    var doneSets: Int { exercises.reduce(0) { $0 + $1.sets.filter(\.done).count } }
-    var isFinished: Bool { !exercises.isEmpty && exercises.allSatisfy { $0.sets.allSatisfy(\.done) } }
+    var doneSets: Int { exercises.reduce(0) { $0 + $1.doneCount } }
+    var isFinished: Bool { !exercises.isEmpty && exercises.allSatisfy(\.isDone) }
 
     var current: DraftExercise? { exercises.indices.contains(currentExercise) ? exercises[currentExercise] : nil }
     var currentDraftSet: DraftSet? {
         guard let ex = current, ex.sets.indices.contains(currentSet) else { return nil }
         return ex.sets[currentSet]
+    }
+
+    /// Übung, mit der es im Supersatz ohne Pause weitergeht.
+    var supersetNextName: String? {
+        let group = supersetGroup(of: currentExercise)
+        guard group.count > 1, let pos = group.firstIndex(of: currentExercise) else { return nil }
+        return group[(pos + 1)...].first { hasOpenSet($0) }.map { exercises[$0].name }
     }
 
     /// Nächste Übung nach der aktuellen (für die Vorschau).
@@ -167,12 +249,15 @@ final class WorkoutSessionModel: ObservableObject {
     func complete(exercise e: Int, set s: Int) {
         guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s) else { return }
         exercises[e].sets[s].done = true
+        lastActivity = Date()
         let set = exercises[e].sets[s]
         // Die nächsten noch offenen Sätze übernehmen Gewicht/Wdh, falls sie leer sind.
         for i in exercises[e].sets.indices where i > s && !exercises[e].sets[i].done && exercises[e].sets[i].type == set.type {
             if exercises[e].sets[i].weight == 0 { exercises[e].sets[i].weight = set.weight }
         }
-        let rest = set.type == .warmup ? min(60, exercises[e].restSeconds) : exercises[e].restSeconds
+        let warmup = set.type == .warmup
+        let rest = warmup ? min(60, exercises[e].restSeconds) : exercises[e].restSeconds
+        let ready = warmup ? nil : exercises[e].restMin
 
         // Supersatz: zuerst die nächste Übung der Gruppe ohne Pause, Pause erst nach der Runde.
         let group = supersetGroup(of: e)
@@ -187,13 +272,13 @@ final class WorkoutSessionModel: ObservableObject {
             if let g = before.first(where: { hasOpenSet($0) }) {
                 currentExercise = g
                 currentSet = exercises[g].sets.firstIndex(where: { !$0.done }) ?? 0
-                startRest(seconds: rest)   // Runde fertig → Pause
+                startRest(seconds: rest, ready: ready)   // Runde fertig → Pause
                 return
             }
         }
 
         moveToNextOpen()
-        if !isFinished { startRest(seconds: rest) }
+        if !isFinished { startRest(seconds: rest, ready: ready) }
     }
 
     private func hasOpenSet(_ e: Int) -> Bool { exercises[e].sets.contains { !$0.done } }
@@ -201,20 +286,27 @@ final class WorkoutSessionModel: ObservableObject {
     func uncomplete(exercise e: Int, set s: Int) {
         guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s) else { return }
         exercises[e].sets[s].done = false
+        currentExercise = e
+        currentSet = s
     }
 
-    func startRest(seconds: Int) {
+    func startRest(seconds: Int, ready: Int? = nil) {
+        let now = Date()
         restTotal = seconds
-        restEnd = Date().addingTimeInterval(TimeInterval(seconds))
+        restReady = ready.flatMap { $0 < seconds ? now.addingTimeInterval(TimeInterval($0)) : nil }
+        restEnd = now.addingTimeInterval(TimeInterval(seconds))
     }
 
+    /// Pause verlängern oder verkürzen (nie unter 1 Sekunde Rest).
     func addRest(_ seconds: Int) {
         guard let end = restEnd else { return }
-        restEnd = end.addingTimeInterval(TimeInterval(seconds))
-        restTotal += seconds
+        let new = max(Date().addingTimeInterval(1), end.addingTimeInterval(TimeInterval(seconds)))
+        restTotal = max(1, restTotal + Int(new.timeIntervalSince(end).rounded()))
+        if let ready = restReady, ready > new { restReady = nil }
+        restEnd = new
     }
 
-    func skipRest() { restEnd = nil }
+    func skipRest() { restEnd = nil; restReady = nil }
 
     func moveToNextOpen() {
         // Zuerst innerhalb der aktuellen Übung, dann in den folgenden, dann von vorne.
@@ -257,6 +349,7 @@ final class WorkoutSessionModel: ObservableObject {
         var weight = last?.weight ?? 0
         if type == .drop { weight = max(0, (weight * 0.75 / exercises[e].increment).rounded() * exercises[e].increment) }
         exercises[e].sets.append(DraftSet(type: type, weight: weight, reps: last?.reps ?? exercises[e].repMin))
+        if e == currentExercise && currentDraftSet?.done == true { currentSet = exercises[e].sets.count - 1 }
     }
 
     func removeSet(exercise e: Int, set s: Int) {
@@ -265,10 +358,20 @@ final class WorkoutSessionModel: ObservableObject {
         if currentExercise == e && currentSet >= exercises[e].sets.count { currentSet = exercises[e].sets.count - 1 }
     }
 
+    /// Bewegtes Gewicht bis jetzt (ohne Aufwärmsätze).
+    var volume: Double {
+        exercises.flatMap(\.sets).filter { $0.done && $0.type != .warmup }.reduce(0) { $0 + $1.weight * Double($1.reps) }
+    }
+
+    /// Ende des Trainings: jetzt. Liegt der letzte Satz über 30 Minuten zurück (Training vergessen zu beenden), zählt dieser.
+    var endDate: Date { Date().timeIntervalSince(lastActivity) > 1800 ? lastActivity : Date() }
+
     func makeLog(end: Date, avgHR: Double?, maxHR: Double?, energy: Double?, source: String) -> WorkoutLog {
         let logged = exercises.compactMap { ex -> LoggedExercise? in
             let sets = ex.sets.filter(\.done).map { LoggedSet(type: $0.type, weight: $0.weight, reps: $0.reps, rir: $0.rir) }
-            return sets.isEmpty ? nil : LoggedExercise(exerciseId: ex.exerciseId, sets: sets)
+            guard !sets.isEmpty else { return nil }
+            return LoggedExercise(exerciseId: ex.exerciseId, sets: sets,
+                                  plannedSets: ex.sets.filter { $0.type == .normal }.count)
         }
         return WorkoutLog(planId: planId, planName: planName, start: start, end: end, exercises: logged,
                           avgHeartRate: avgHR, maxHeartRate: maxHR, activeEnergy: energy, source: source,

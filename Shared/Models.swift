@@ -165,9 +165,36 @@ struct PlanExercise: Identifiable, Codable, Hashable {
     /// Erklärvideo (YouTube-Link) und wer es gemacht hat.
     var videoURL: String? = nil
     var videoSource: String? = nil
+    /// Kürzeste Pause bei einem Bereich, z. B. 90 bei „90–120 s“ (restSeconds = 120).
+    var restMin: Int? = nil
+    /// Einarmig bzw. einbeinig: Wiederholungen gelten pro Seite.
+    var perSide: Bool? = nil
+
+    var repText: String { "\(repMin)–\(repMax)\(perSide == true ? " pro Seite" : "")" }
+    var restText: String { Fmt.rest(restSeconds, min: restMin) }
 }
 
 extension WorkoutPlan {
+    /// Kürzel für Abzeichen und Kalender: „Tag A“ → „A“, „Training B – Montag“ → „B“, „Push“ → „P“.
+    var letter: String { WorkoutPlan.letter(name) }
+
+    static func letter(_ name: String) -> String {
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        if words.count > 1, let short = words.first(where: { $0.count == 1 }) { return short.uppercased() }
+        return String(words.first?.first ?? "•").uppercased()
+    }
+
+    var setCount: Int { exercises.reduce(0) { $0 + $1.sets } }
+
+    /// Geschätzte Dauer in Minuten (auf 5 gerundet): Sätze à 45 s plus Pausen.
+    var estimatedMinutes: Int {
+        let seconds = exercises.reduce(0) { total, pe in
+            let rest = pe.supersetWithNext == true ? 0 : ((pe.restMin ?? pe.restSeconds) + pe.restSeconds) / 2
+            return total + (pe.sets + pe.warmupSets) * (rest + 45)
+        }
+        return max(10, Int((Double(seconds) / 300).rounded()) * 5)
+    }
+
     /// Gehört die Übung an Position i zu einem Supersatz (mit der vorherigen oder nächsten)?
     func isInSuperset(_ i: Int) -> Bool {
         guard exercises.indices.contains(i) else { return false }
@@ -219,6 +246,9 @@ struct LoggedExercise: Identifiable, Codable, Hashable {
     var id = UUID()
     var exerciseId: String
     var sets: [LoggedSet]
+    /// Wie viele Arbeitssätze an diesem Tag geplant waren. Nötig für „alle Sätze geschafft“,
+    /// wenn dieselbe Übung an zwei Tagen verschieden viele Sätze hat. Ältere Trainings haben den Wert nicht.
+    var plannedSets: Int? = nil
 
     var workSets: [LoggedSet] { sets.filter { $0.completed && $0.type != .warmup } }
 }
@@ -239,6 +269,7 @@ struct WorkoutLog: Identifiable, Codable, Hashable {
     /// Tagesform vor dem Training: "top", "normal" oder "leicht" (leichter Tag).
     var readiness: String? = nil
 
+    var letter: String { WorkoutPlan.letter(planName) }
     var duration: TimeInterval { end.timeIntervalSince(start) }
     var volume: Double {
         exercises.flatMap(\.workSets).reduce(0) { $0 + $1.weight * Double($1.reps) }
@@ -261,18 +292,30 @@ struct BodyEntry: Identifiable, Codable, Hashable {
 struct WatchContext: Codable {
     var plans: [WorkoutPlan]
     var customExercises: [Exercise]
-    /// Letzte Sätze je Übung (für Gewichtsvorschläge auf der Uhr).
-    var lastSets: [String: [LoggedSet]]
+    /// Letztes Training je Übung (für Gewichtsvorschläge auf der Uhr).
+    var lastSets: [String: LoggedExercise]
     var sentAt: Date
 }
 
 // MARK: - Formatierung
 
 enum Fmt {
+    static let locale = Locale(identifier: "de_CH")
+
+    /// 60 → „60“, 62.5 → „62.5“, 61.25 → „61.25“
     static func weight(_ w: Double) -> String {
-        if w == w.rounded() { return String(Int(w)) }
-        return String(format: "%.2f", w)
-            .replacingOccurrences(of: "0+$", with: "", options: .regularExpression)
+        guard w.isFinite else { return "–" }
+        let hundredths = (w * 100).rounded()
+        if hundredths.truncatingRemainder(dividingBy: 100) == 0 { return String(Int(hundredths / 100)) }
+        let digits = hundredths.truncatingRemainder(dividingBy: 10) == 0 ? 1 : 2
+        return String(format: "%.\(digits)f", hundredths / 100)
+    }
+
+    /// Mit Vorzeichen und höchstens einer Nachkommastelle: „+1.5“, „−0.3“, „0“.
+    static func signed(_ v: Double) -> String {
+        let r = (v * 10).rounded() / 10
+        if r == 0 { return "0" }
+        return (r > 0 ? "+" : "−") + weight(abs(r))
     }
 
     static func duration(_ t: TimeInterval) -> String {
@@ -281,18 +324,65 @@ enum Fmt {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
     }
 
-    static func number(_ v: Double) -> String {
-        let f = NumberFormatter()
-        f.locale = Locale(identifier: "de_CH")
-        f.numberStyle = .decimal
-        f.maximumFractionDigits = 0
-        return f.string(from: NSNumber(value: v)) ?? String(Int(v))
+    /// Trainingsdauer für Listen: „58 Min.“ oder „1 h 5 Min.“
+    static func minutes(_ t: TimeInterval) -> String {
+        let m = max(0, Int((t / 60).rounded()))
+        return m < 60 ? "\(m) Min." : "\(m / 60) h \(m % 60) Min."
     }
 
-    static let dayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "de_CH")
-        f.dateFormat = "EEE, d. MMM"
+    /// Pause: „60 s“, „90–120 s“, „2:30 Min.“
+    static func rest(_ seconds: Int, min: Int? = nil) -> String {
+        if let min, min < seconds { return "\(min)–\(seconds) s" }
+        return seconds <= 120 ? "\(seconds) s" : "\(duration(TimeInterval(seconds))) Min."
+    }
+
+    /// Satz als Text: „50 kg × 12“, ohne Gewicht nur „12 Wdh.“
+    static func set(_ weight: Double, _ reps: Int) -> String {
+        weight > 0 ? "\(self.weight(weight)) kg × \(reps)" : "\(reps) Wdh."
+    }
+
+    /// Mehrere Sätze kurz: „50 kg × 12, 12, 11“ oder bei verschiedenen Gewichten „50×12, 55×8“.
+    static func sets(_ sets: [LoggedSet]) -> String {
+        guard let first = sets.first else { return "" }
+        if sets.allSatisfy({ $0.weight == first.weight }) {
+            let reps = sets.map { "\($0.reps)" }.joined(separator: ", ")
+            return first.weight > 0 ? "\(weight(first.weight)) kg × \(reps)" : "\(reps) Wdh."
+        }
+        return sets.map { "\(weight($0.weight))×\($0.reps)" }.joined(separator: ", ")
+    }
+
+    private static let numberFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.locale = locale
+        f.numberStyle = .decimal
+        f.maximumFractionDigits = 0
         return f
     }()
+
+    static func number(_ v: Double) -> String {
+        guard v.isFinite else { return "–" }
+        return numberFormatter.string(from: NSNumber(value: v)) ?? String(Int(v))
+    }
+
+    private static func formatter(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = locale
+        f.dateFormat = format
+        return f
+    }
+
+    /// „Mi., 23. Dez.“
+    static let dayFormatter = formatter("EEE, d. MMM")
+    /// „Mittwoch, 23. Dezember“
+    static let longDayFormatter = formatter("EEEE, d. MMMM")
+    /// „23. Dez.“
+    static let shortDateFormatter = formatter("d. MMM")
+    /// „Dezember 2026“
+    static let monthFormatter = formatter("LLLL yyyy")
+
+    /// 1 = Sonntag … 7 = Samstag
+    static let weekdayShort = ["", "So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+    static let weekdayLong = ["", "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"]
+    /// Reihenfolge Montag bis Sonntag.
+    static let weekOrder = [2, 3, 4, 5, 6, 7, 1]
 }

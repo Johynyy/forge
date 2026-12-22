@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 
 /// Kamera (UIKit) für SwiftUI.
 struct CameraPicker: UIViewControllerRepresentable {
@@ -26,338 +25,197 @@ struct CameraPicker: UIViewControllerRepresentable {
     }
 }
 
-/// Essen eintragen: Foto und/oder Text → KI schätzt → Portion anpassen → speichern.
-/// Oder eine frühere Mahlzeit mit einem Tipp wieder eintragen.
+/// Essen eintragen: eine frühere Mahlzeit antippen, einen Link von Claude einfügen oder Name und Kalorien tippen.
 struct AddFoodView: View {
-    @EnvironmentObject var store: AppStore
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
-    var day: Date
+    let day: Date
     @State var meal: MealType
     /// Zum Bearbeiten eines bestehenden Eintrags.
     var existing: FoodEntry? = nil
     /// Von aussen übernommen (Link von Claude).
     var imported: FoodImport? = nil
-    @State private var pasteError = false
 
-    @State private var image: UIImage?
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var showCamera = false
-    @State private var text = ""
-    @State private var loading = false
-    @State private var errorText: String?
+    @State private var loaded = false
     @State private var title = ""
     @State private var items: [FoodItem] = []
-    /// Ergebnis der KI bei Portion 1×, damit die Portionsknöpfe immer vom Original aus rechnen.
+    /// Nährwerte bei Portion 1, damit die Portionsknöpfe immer vom Original aus rechnen.
     @State private var baseItems: [FoodItem] = []
-    @State private var portion: Double = 1
+    @State private var portion = 1.0
     @State private var confidence: String?
     @State private var note: String?
-    @State private var keyInput = ""
-    @State private var hasKey = false
-    @State private var showDetails = false
-    @State private var manualKcal: Double?
-    @State private var manualProtein: Double?
-    @State private var manualCarbs: Double?
-    @State private var manualFat: Double?
+    @State private var image: UIImage?
 
-    private var canAnalyze: Bool { image != nil || !text.trimmingCharacters(in: .whitespaces).isEmpty }
+    @State private var name = ""
+    @State private var kcal: Double?
+    @State private var protein: Double?
+    @State private var carbs: Double?
+    @State private var fat: Double?
+    @State private var pasteError = false
+    @State private var confirmDelete = false
 
-    /// Die letzten verschiedenen Mahlzeiten (für «Zuletzt gegessen»).
+    private var choosing: Bool { items.isEmpty && existing == nil }
+    private var canSave: Bool {
+        choosing ? !name.trimmingCharacters(in: .whitespaces).isEmpty && (kcal ?? 0) > 0 : !items.isEmpty
+    }
+
+    /// Die letzten verschiedenen Mahlzeiten.
     private var recent: [FoodEntry] {
         var seen = Set<String>()
-        return store.foods.sorted { $0.date > $1.date }.filter { seen.insert($0.title.lowercased()).inserted }.prefix(8).map { $0 }
+        return Array(store.foods.sorted { $0.date > $1.date }.filter { seen.insert($0.title.lowercased()).inserted }.prefix(6))
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    mealPicker
-                    if items.isEmpty && existing == nil {
-                        inputSection
-                    } else {
-                        resultSection
-                    }
-                }
-                .padding(20)
+            Page {
+                ChoiceRow(options: [(MealType.fruehstueck, "Früh"), (.mittag, "Mittag"), (.abend, "Abend"), (.snack, "Snack")],
+                          selection: meal) { meal = $0 }
+                if choosing { input } else { result }
             }
-            .screenBackground()
-            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                Button(existing == nil ? "Eintragen" : "Sichern") { save() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!canSave)
+                    .padding(.horizontal, Space.page).padding(.vertical, 8)
+                    .background(Theme.background.opacity(0.94))
+            }
             .navigationTitle(existing == nil ? "Essen eintragen" : "Eintrag bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                if !items.isEmpty {
-                    ToolbarItem(placement: .confirmationAction) { Button("Sichern") { save() }.bold() }
-                }
-            }
-            .sheet(isPresented: $showCamera) {
-                CameraPicker { image = $0 }.ignoresSafeArea()
-            }
-            .onChange(of: pickerItem) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
-                        await MainActor.run { image = img; pickerItem = nil }
-                    }
-                }
-            }
-            .onAppear {
-                hasKey = AIService.hasKey(store.settings)
-                if let e = existing {
-                    title = e.title; items = e.items; baseItems = e.items
-                    confidence = e.confidence; note = e.note
-                    image = FoodPhotos.load(e.photo)
-                } else if let imported {
-                    useImport(imported)
-                }
-            }
-        }
-    }
-
-    // MARK: Mahlzeit
-
-    private var mealPicker: some View {
-        HStack(spacing: 8) {
-            ForEach(MealType.allCases) { m in
-                Button { meal = m } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: m.icon).font(.system(size: 15, weight: .bold))
-                        Text(m == .fruehstueck ? "Früh" : m == .mittag ? "Mittag" : m == .abend ? "Abend" : "Snack")
-                            .font(.app(12, .bold))
-                    }
-                    .foregroundStyle(meal == m ? Theme.onAccent : .primary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(meal == m ? Theme.accent : Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
+            .onAppear(perform: load)
         }
     }
 
     // MARK: Eingabe
 
-    @ViewBuilder private var inputSection: some View {
+    @ViewBuilder private var input: some View {
         if !recent.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: "Zuletzt gegessen", trailing: "1 Tipp")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(recent) { e in
-                            Button { useRecent(e) } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(e.title).font(.app(14, .bold)).lineLimit(1)
-                                    Text("\(Fmt.number(e.macros.kcal)) kcal").font(.app(12)).foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: 170, alignment: .leading)
-                                .padding(.horizontal, 14).padding(.vertical, 10)
-                                .cardStyle(radius: 14)
-                            }
-                            .buttonStyle(.plain)
+            Card(spacing: 2) {
+                CardTitle(text: "Zuletzt gegessen").padding(.bottom, 4)
+                ForEach(recent) { e in
+                    Button { use(e.title, e.items.map { var i = $0; i.id = UUID(); return i }) } label: {
+                        HStack(spacing: 12) {
+                            Text(e.title).font(.app(16)).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text("\(Fmt.number(e.macros.kcal)) kcal").font(.app(15)).monospacedDigit().foregroundStyle(Theme.secondary)
+                            Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.accentText)
                         }
+                        .frame(minHeight: 44)
                     }
+                    .buttonStyle(RowButtonStyle())
                 }
             }
         }
-
-        // Von Claude geschätzt: Link kopieren und hier einfügen.
-        VStack(alignment: .leading, spacing: 8) {
+        Card {
+            CardTitle(text: "Neue Mahlzeit")
+            TextField("Was hast du gegessen?", text: $name).font(.app(17)).padding(.horizontal, 14).frame(minHeight: 50).control()
+            NumberField(label: "Kalorien", unit: "kcal", value: $kcal, decimals: false)
+            NumberField(label: "Eiweiss", unit: "g", value: $protein)
+            NumberField(label: "Kohlenhydrate", unit: "g", value: $carbs)
+            NumberField(label: "Fett", unit: "g", value: $fat)
+            Text("Nur Name und Kalorien sind nötig. Auf der Packung stehen sie meist pro 100 g.")
+                .font(.app(14)).foregroundStyle(Theme.secondary)
+        }
+        Card {
+            CardTitle(text: "Von Claude schätzen lassen")
+            Text("Schick Claude ein Foto vom Essen, kopiere den Link aus der Antwort und füge ihn hier ein.")
+                .font(.app(14)).foregroundStyle(Theme.secondary)
             PasteButton(payloadType: String.self) { strings in
                 let found = strings.lazy.compactMap { FoodImport.parse(text: $0) }.first
-                DispatchQueue.main.async {
-                    if let found { useImport(found) } else { pasteError = true }
-                }
+                DispatchQueue.main.async { if let found { use(found) } else { pasteError = true } }
             }
-            .labelStyle(.titleAndIcon)
             .buttonBorderShape(.capsule)
-            .tint(Theme.accent)
-            Text(pasteError ? "Kein FORGE-Link gefunden. Kopiere den ganzen Link, der mit forge://essen beginnt."
-                            : "Foto an Claude schicken, Link kopieren, hier einfügen.")
-                .font(.app(12)).foregroundStyle(pasteError ? Theme.protein : .secondary)
-        }
-
-        // Einfaches Formular: Name + Kalorien, Nährwerte optional.
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Neue Mahlzeit")
-            TextField("Was hast du gegessen? z. B. Pasta Bolognese", text: $text)
-                .font(.app(17, .bold))
-                .padding(14)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-            HStack(spacing: 10) {
-                manualField("Kalorien", $manualKcal, highlight: true)
-                manualField("Eiweiss (g)", $manualProtein)
-            }
-            HStack(spacing: 10) {
-                manualField("Kohlenh. (g)", $manualCarbs)
-                manualField("Fett (g)", $manualFat)
-            }
-            Text("Tipp: Kalorien stehen auf der Verpackung, meist pro 100 g. Nur Kalorien reicht auch.")
-                .font(.app(12)).foregroundStyle(.secondary)
-        }
-        .padding(16)
-        .cardStyle()
-
-        Button { saveManual() } label: { Label("Eintragen", systemImage: "checkmark") }
-            .buttonStyle(AccentButtonStyle())
-            .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || (manualKcal ?? 0) <= 0)
-            .opacity(text.trimmingCharacters(in: .whitespaces).isEmpty || (manualKcal ?? 0) <= 0 ? 0.45 : 1)
-    }
-
-    private func manualField(_ label: String, _ value: Binding<Double?>, highlight: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.app(12, .bold)).foregroundStyle(highlight ? Theme.accent : .secondary)
-            TextField("–", value: value, format: .number)
-                .keyboardType(.decimalPad)
-                .font(.app(20, .heavy, italic: true))
-                .padding(12)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func saveManual() {
-        title = text.trimmingCharacters(in: .whitespaces)
-        items = [FoodItem(name: title, grams: nil,
-                          macros: Macros(kcal: manualKcal ?? 0, protein: manualProtein ?? 0,
-                                         carbs: manualCarbs ?? 0, fat: manualFat ?? 0))]
-        save()
-    }
-
-    @ViewBuilder private var keySetup: some View {
-        if store.settings.aiProvider == "claude" {
-            Card {
-                Label("Claude-Schlüssel fehlt", systemImage: "key.fill").font(.app(15, .bold))
-                Text("Unter Profil → Ernährung & KI eintragen, oder dort auf Gemini (gratis) wechseln.")
-                    .font(.app(13)).foregroundStyle(.secondary)
-            }
-        } else {
-            Card {
-                Label("Einmalig: Gemini-Schlüssel (gratis)", systemImage: "key.fill").font(.app(15, .bold))
-                Link("1. Schlüssel bei Google holen ›", destination: URL(string: "https://aistudio.google.com/apikey")!)
-                    .font(.app(14, .bold))
-                HStack {
-                    SecureField("2. Hier einfügen", text: $keyInput)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .padding(12).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-                    Button("OK") {
-                        GeminiClient.shared.apiKey = keyInput
-                        keyInput = ""
-                        hasKey = AIService.hasKey(store.settings)
-                    }
-                    .buttonStyle(AccentButtonStyle(compact: true))
-                    .disabled(keyInput.trimmingCharacters(in: .whitespaces).count < 20)
-                }
+            .tint(Color(red: 0.16, green: 0.30, blue: 0.08))
+            if pasteError {
+                Text("Kein FORGE-Link gefunden. Kopiere den ganzen Link, er beginnt mit forge://essen.")
+                    .font(.app(14)).foregroundStyle(Theme.warning)
             }
         }
     }
 
     // MARK: Ergebnis
 
-    @ViewBuilder private var resultSection: some View {
+    @ViewBuilder private var result: some View {
         let total = items.reduce(Macros.zero) { $0 + $1.macros }
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
+        Card(spacing: 14) {
+            HStack(spacing: 14) {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .frame(width: 84, height: 84)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    Image(uiImage: image).resizable().scaledToFill().frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField("Name der Mahlzeit", text: $title, axis: .vertical)
-                        .font(.app(19, .heavy, italic: true))
-                    if let c = confidence {
-                        Text("Sicherheit: \(c)").font(.app(12, .bold))
-                            .foregroundStyle(c == "hoch" ? Theme.accent : (c == "tief" ? Theme.protein : .secondary))
-                    }
+                TextField("Name der Mahlzeit", text: $title, axis: .vertical).font(.app(19, .semibold))
+            }
+            Stat(value: Fmt.number(total.kcal), unit: "kcal", label: confidence.map { "Schätzung, Sicherheit \($0)" } ?? "insgesamt", size: 48)
+            HStack {
+                Stat(value: "\(Int(total.protein.rounded()))", unit: "g", label: "Eiweiss")
+                Stat(value: "\(Int(total.carbs.rounded()))", unit: "g", label: "Kohlenhydrate")
+                Stat(value: "\(Int(total.fat.rounded()))", unit: "g", label: "Fett")
+            }
+        }
+        Card {
+            CardTitle(text: "Wie viel davon?")
+            ChoiceRow(options: [(0.5, "½"), (0.75, "¾"), (1, "1"), (1.5, "1½"), (2, "2")], selection: portion) { setPortion($0) }
+            if let note, !note.isEmpty { Text(note).font(.app(14)).foregroundStyle(Theme.secondary) }
+        }
+        SectionTitle(text: "Lebensmittel", trailing: "\(items.count)")
+        ForEach($items) { $item in
+            FoodItemEditor(item: $item) { items.removeAll { $0.id == item.id }; rebase() }
+        }
+        Button { items.append(FoodItem(name: "", grams: nil, macros: .zero)); rebase() } label: {
+            Label("Lebensmittel hinzufügen", systemImage: "plus")
+        }
+        .buttonStyle(SecondaryButtonStyle())
+        if existing != nil {
+            Button("Eintrag löschen") { confirmDelete = true }.buttonStyle(SecondaryButtonStyle(tint: Theme.danger))
+                .confirmationDialog("Diesen Eintrag löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Löschen", role: .destructive) { if let existing { store.deleteFood(existing) }; dismiss() }
                 }
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(Fmt.number(total.kcal)).font(.app(52, .heavy, italic: true)).monospacedDigit()
-                Text("kcal").font(.app(16, .bold)).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 10) {
-                macroPill("Eiweiss", total.protein, Theme.protein)
-                macroPill("Kohlenh.", total.carbs, Theme.carbs)
-                macroPill("Fett", total.fat, Theme.fat)
-            }
         }
-        .padding(18)
-        .background(GlowBackground(color: Theme.accent))
-
-        // Portion: statt Zahlen korrigieren einfach die Menge wählen.
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Portion")
-            HStack(spacing: 8) {
-                ForEach([0.5, 0.75, 1.0, 1.5, 2.0], id: \.self) { f in
-                    Button { setPortion(f) } label: {
-                        Text(f == 1 ? "1×" : f == 0.5 ? "½" : f == 0.75 ? "¾" : f == 1.5 ? "1½" : "2×")
-                            .font(.app(16, .bold))
-                            .foregroundStyle(portion == f ? Theme.onAccent : .primary)
-                            .frame(maxWidth: .infinity).frame(height: 44)
-                            .background(portion == f ? Theme.accent : Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-
-        if let note, !note.isEmpty {
-            Text(note).font(.app(13)).foregroundStyle(.secondary)
-        }
-
-        Button("Sichern") { save() }.buttonStyle(AccentButtonStyle())
-
-        DisclosureGroup(isExpanded: $showDetails) {
-            VStack(spacing: 10) {
-                ForEach($items) { $item in
-                    FoodItemEditor(item: $item) { items.removeAll { $0.id == item.id }; baseItems = items; portion = 1 }
-                }
-                Button {
-                    items.append(FoodItem(name: "", grams: nil, macros: .zero)); baseItems = items; portion = 1
-                } label: { Label("Lebensmittel hinzufügen", systemImage: "plus") }
-                    .buttonStyle(OutlineButtonStyle())
-            }
-            .padding(.top, 8)
-        } label: {
-            Text("Einzelne Lebensmittel (\(items.count)) anpassen").font(.app(15, .bold))
-        }
-        .tint(.primary)
-
-        if let existing {
-            Button("Eintrag löschen", role: .destructive) { store.deleteFood(existing); dismiss() }
-                .font(.app(15)).frame(maxWidth: .infinity)
-        }
-    }
-
-    private func bigTile(_ icon: String, _ label: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 58, height: 58).background(Theme.accent, in: Circle())
-            Text(label).font(.app(15, .bold))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-        .cardStyle()
-    }
-
-    private func macroPill(_ label: String, _ value: Double, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 5) {
-                Circle().fill(color).frame(width: 8, height: 8)
-                Text(label).font(.app(12)).foregroundStyle(.secondary)
-            }
-            Text("\(Int(value.rounded())) g").font(.app(17, .bold))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Aktionen
 
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        if let e = existing {
+            title = e.title; items = e.items; baseItems = e.items
+            confidence = e.confidence; note = e.note
+            image = FoodPhotos.load(e.photo)
+        } else if let imported {
+            use(imported)
+        }
+    }
+
+    private func use(_ title: String, _ items: [FoodItem], confidence: String? = nil, note: String? = nil) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            self.title = title
+            self.items = items
+            baseItems = items
+            portion = 1
+            self.confidence = confidence
+            self.note = note
+        }
+    }
+
+    private func use(_ i: FoodImport) {
+        pasteError = false
+        use(i.title, i.items, confidence: i.confidence, note: i.note ?? "Von Claude geschätzt.")
+        if let m = i.meal { meal = m }
+    }
+
+    private func rebase() { baseItems = items; portion = 1 }
+
     private func setPortion(_ f: Double) {
+        // Zwischendurch von Hand geändert? Dann zählt das als neue Grundlage.
+        if items != scaled(baseItems, portion) { baseItems = scaled(items, 1 / portion) }
         portion = f
-        items = baseItems.map { b in
+        items = scaled(baseItems, f)
+    }
+
+    private func scaled(_ list: [FoodItem], _ f: Double) -> [FoodItem] {
+        list.map { b in
             var i = b
             i.grams = b.grams.map { $0 * f }
             i.macros = Macros(kcal: b.macros.kcal * f, protein: b.macros.protein * f, carbs: b.macros.carbs * f, fat: b.macros.fat * f)
@@ -365,130 +223,75 @@ struct AddFoodView: View {
         }
     }
 
-    private func useImport(_ i: FoodImport) {
-        pasteError = false
-        title = i.title
-        items = i.items
-        baseItems = i.items
-        portion = 1
-        confidence = i.confidence
-        note = i.note ?? "Von Claude geschätzt. Passe die Portion an, falls nötig."
-        if let m = i.meal { meal = m }
-    }
-
-    private func useRecent(_ e: FoodEntry) {
-        title = e.title
-        items = e.items.map { var i = $0; i.id = UUID(); return i }
-        baseItems = items
-        portion = 1
-        confidence = nil
-        note = "Wie beim letzten Mal. Passe die Portion an, falls nötig."
-    }
-
-    private func analyze() {
-        errorText = nil
-        loading = true
-        let img = image
-        let t = text
-        let m = meal
-        let settings = store.settings
-        Task {
-            do {
-                let r = try await AIService.analyzeFood(image: img, text: t, meal: m, settings: settings)
-                await MainActor.run {
-                    title = r.title
-                    items = r.items.map { FoodItem(name: $0.name, grams: $0.grams,
-                                                   macros: Macros(kcal: $0.kcal, protein: $0.protein, carbs: $0.carbs, fat: $0.fat)) }
-                    baseItems = items
-                    portion = 1
-                    confidence = r.confidence
-                    note = r.note
-                    loading = false
-                    if items.isEmpty { errorText = "Nichts erkannt. Beschreib das Essen kurz im Textfeld." }
-                }
-            } catch {
-                await MainActor.run {
-                    errorText = error.localizedDescription
-                    loading = false
-                }
-            }
-        }
-    }
-
     private func save() {
-        var photoName = existing?.photo
-        if existing == nil, let image { photoName = FoodPhotos.save(image) }
-        let date: Date = {
-            if let e = existing { return e.date }
-            if Calendar.current.isDateInToday(day) { return Date() }
-            return Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
-        }()
-        let entry = FoodEntry(id: existing?.id ?? UUID(), date: date, meal: meal,
-                              title: title.isEmpty ? (items.first?.name ?? "Mahlzeit") : title,
-                              items: items.filter { !$0.name.isEmpty || $0.macros.kcal > 0 },
-                              photo: photoName, note: note, confidence: confidence)
-        store.saveFood(entry)
+        if choosing {
+            title = name.trimmingCharacters(in: .whitespaces)
+            items = [FoodItem(name: title, grams: nil,
+                              macros: Macros(kcal: kcal ?? 0, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0))]
+        }
+        let date: Date
+        if let existing { date = existing.date }
+        else if Calendar.current.isDateInToday(day) { date = Date() }
+        else { date = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day }
+        store.saveFood(FoodEntry(id: existing?.id ?? UUID(), date: date, meal: meal,
+                                 title: title.isEmpty ? (items.first?.name ?? "Mahlzeit") : title,
+                                 items: items.filter { !$0.name.isEmpty || $0.macros.kcal > 0 },
+                                 photo: existing?.photo, note: note, confidence: confidence))
         dismiss()
     }
 }
 
 /// Ein Lebensmittel bearbeiten (Name, Menge, Nährwerte).
-struct FoodItemEditor: View {
+private struct FoodItemEditor: View {
     @Binding var item: FoodItem
-    var onDelete: () -> Void
+    let onDelete: () -> Void
     @State private var expanded = false
+    /// Stand, von dem aus eine neue Menge die Nährwerte umrechnet.
+    @State private var base: FoodItem?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.snappy) { expanded.toggle() } } label: {
+        Card(spacing: 10) {
+            Button { base = item; withAnimation(.snappy) { expanded.toggle() } } label: {
                 HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.name.isEmpty ? "Neues Lebensmittel" : item.name).font(.app(16, .bold))
-                        Text("\(item.grams.map { "\(Int($0)) g · " } ?? "")\(Int(item.macros.kcal)) kcal · E \(Int(item.macros.protein)) · K \(Int(item.macros.carbs)) · F \(Int(item.macros.fat))")
-                            .font(.app(12)).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name.isEmpty ? "Neues Lebensmittel" : item.name).font(.app(16, .medium)).multilineTextAlignment(.leading)
+                        Text((item.grams.map { "\(Int($0.rounded())) g · " } ?? "") + "\(Int(item.macros.kcal.rounded())) kcal")
+                            .font(.app(14)).foregroundStyle(Theme.secondary)
                     }
                     Spacer()
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.secondary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
                 }
+                .frame(minHeight: 44)
             }
-            .buttonStyle(.plain)
-
+            .buttonStyle(RowButtonStyle())
             if expanded {
-                TextField("Name", text: $item.name).font(.app(16))
-                    .padding(10).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-                HStack {
-                    numberField("Menge (g)", Binding(get: { item.grams ?? 0 }, set: { newValue in
-                        // Nährwerte proportional mitskalieren, wenn die Menge geändert wird.
-                        if let old = item.grams, old > 0, newValue > 0 {
-                            let f = newValue / old
-                            item.macros = Macros(kcal: item.macros.kcal * f, protein: item.macros.protein * f,
-                                                 carbs: item.macros.carbs * f, fat: item.macros.fat * f)
-                        }
-                        item.grams = newValue > 0 ? newValue : nil
-                    }))
-                    numberField("kcal", $item.macros.kcal)
-                }
-                HStack {
-                    numberField("Eiweiss", $item.macros.protein)
-                    numberField("Kohlenh.", $item.macros.carbs)
-                    numberField("Fett", $item.macros.fat)
-                }
-                Text("Änderst du die Menge, passen sich die Nährwerte automatisch an.")
-                    .font(.app(11)).foregroundStyle(.secondary)
-                Button("Entfernen", role: .destructive, action: onDelete).font(.app(14, .bold))
+                TextField("Name", text: $item.name).font(.app(16)).padding(.horizontal, 14).frame(minHeight: 50).control()
+                NumberField(label: "Menge", unit: "g", value: grams)
+                NumberField(label: "Kalorien", unit: "kcal", value: number(\.kcal), decimals: false)
+                NumberField(label: "Eiweiss", unit: "g", value: number(\.protein))
+                NumberField(label: "Kohlenhydrate", unit: "g", value: number(\.carbs))
+                NumberField(label: "Fett", unit: "g", value: number(\.fat))
+                Text("Änderst du die Menge, rechnen sich die Nährwerte mit.").font(.app(14)).foregroundStyle(Theme.secondary)
+                Button("Entfernen", action: onDelete).buttonStyle(SecondaryButtonStyle(tint: Theme.danger))
             }
         }
-        .padding(14)
-        .cardStyle(radius: 18)
     }
 
-    private func numberField(_ label: String, _ value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.app(11)).foregroundStyle(.secondary)
-            TextField("0", value: value, format: .number.precision(.fractionLength(0...1)))
-                .keyboardType(.decimalPad)
-                .font(.app(16, .bold))
-                .padding(8).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-        }
+    private var grams: Binding<Double?> {
+        Binding(get: { item.grams }, set: { new in
+            if let base, let old = base.grams, old > 0, let new, new > 0 {
+                let f = new / old, m = base.macros
+                item.macros = Macros(kcal: m.kcal * f, protein: m.protein * f, carbs: m.carbs * f, fat: m.fat * f)
+            }
+            item.grams = new
+        })
+    }
+
+    private func number(_ path: WritableKeyPath<Macros, Double>) -> Binding<Double?> {
+        Binding(get: { item.macros[keyPath: path] }, set: {
+            item.macros[keyPath: path] = $0 ?? 0
+            if item.grams ?? 0 > 0 { base = item }
+        })
     }
 }

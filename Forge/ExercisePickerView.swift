@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ExercisePickerView: View {
-    @EnvironmentObject var store: AppStore
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let selectionMode: Bool
     var onDone: ([String]) -> Void
@@ -25,84 +25,38 @@ struct ExercisePickerView: View {
     var body: some View {
         List {
             Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Button { region = nil } label: { Chip(text: "Alle", filled: region == nil) }
-                        ForEach(MuscleRegion.allCases) { r in
-                            Button { region = region == r ? nil : r } label: { Chip(text: r.name, filled: region == r) }
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Equipment.allCases) { e in
-                            Button { equipment = equipment == e ? nil : e } label: { Chip(text: e.name, filled: equipment == e) }
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                filterRow(MuscleRegion.allCases.map { ($0, $0.name) }, $region)
+                filterRow(Equipment.allCases.map { ($0, $0.name) }, $equipment)
             }
+            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+            .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
             Section {
-                ForEach(filtered) { ex in
-                    HStack {
-                        Button {
-                            if selectionMode {
-                                if let i = selected.firstIndex(of: ex.id) { selected.remove(at: i) } else { selected.append(ex.id) }
-                            } else { info = ex }
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(ex.name).font(.app(16, .bold))
-                                    Text("\(ex.primary.map(\.name).joined(separator: ", ")) · \(ex.equipment.name)")
-                                        .font(.app(13)).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if selectionMode {
-                                    if let n = selected.firstIndex(of: ex.id) {
-                                        Text("\(n + 1)").font(.app(14, .bold)).foregroundStyle(Theme.onAccent)
-                                            .frame(width: 28, height: 28).background(Theme.accent, in: Circle())
-                                    } else {
-                                        Circle().stroke(Color.secondary.opacity(0.4), lineWidth: 1.5).frame(width: 28, height: 28)
-                                    }
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        if selectionMode {
-                            Button { info = ex } label: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
-                                .buttonStyle(.plain)
-                        }
-                    }
-                    .swipeActions {
-                        if ex.isCustom {
-                            Button(role: .destructive) { store.customExercises.removeAll { $0.id == ex.id } } label: { Label("Löschen", systemImage: "trash") }
-                        }
-                    }
+                ForEach(filtered) { ex in row(ex) }
+                    .listRowBackground(Theme.surface)
+                if filtered.isEmpty {
+                    EmptyState(icon: "magnifyingglass", title: "Nichts gefunden",
+                               text: "Ändere den Filter oder erstelle oben mit + eine eigene Übung.")
+                        .listRowBackground(Color.clear)
                 }
             } header: {
-                Text("\(filtered.count) Übungen").font(.app(13, .bold))
+                Text("\(filtered.count) Übungen").font(.app(14)).foregroundStyle(Theme.secondary).textCase(nil)
             }
         }
+        .screenBackground()
         .searchable(text: $query, prompt: "Übung oder Muskel suchen")
         .navigationTitle(selectionMode ? "Übungen wählen" : "Übungen")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(selectionMode ? "Abbrechen" : "Fertig") { dismiss() } }
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button { creating = true } label: { Label("Eigene Übung erstellen", systemImage: "plus") }
-                } label: { Image(systemName: "plus") }
+                Button { creating = true } label: { Image(systemName: "plus") }.accessibilityLabel("Eigene Übung erstellen")
             }
             if selectionMode {
                 ToolbarItem(placement: .bottomBar) {
-                    Button("\(selected.count) hinzufügen") { onDone(selected); dismiss() }
-                        .buttonStyle(AccentButtonStyle())
+                    Button(selected.isEmpty ? "Übungen antippen" : "\(selected.count) hinzufügen") { onDone(selected); dismiss() }
+                        .fontWeight(.semibold)
                         .disabled(selected.isEmpty)
                 }
             }
@@ -113,6 +67,63 @@ struct ExercisePickerView: View {
                 store.customExercises.append(ex)
                 if selectionMode { selected.append(ex.id) }
             }
+        }
+    }
+
+    /// Reihe zum Filtern. Nochmals antippen hebt den Filter auf.
+    private func filterRow<Value: Hashable>(_ options: [(value: Value, name: String)], _ selection: Binding<Value?>) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(options, id: \.value) { option in
+                    let on = selection.wrappedValue == option.value
+                    Button { selection.wrappedValue = on ? nil : option.value } label: { Chip(text: option.name, filled: on) }
+                        .buttonStyle(RowButtonStyle())
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func row(_ ex: Exercise) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                guard selectionMode else { info = ex; return }
+                if let i = selected.firstIndex(of: ex.id) { selected.remove(at: i) } else { selected.append(ex.id) }
+            } label: {
+                HStack(spacing: 12) {
+                    ExerciseThumb(exerciseId: ex.id, size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ex.name).font(.app(16, .semibold)).multilineTextAlignment(.leading)
+                        Text("\(ex.primary.map(\.name).joined(separator: ", ")) · \(ex.equipment.name)")
+                            .font(.app(14)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if selectionMode { check(ex) }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if selectionMode {
+                Button { info = ex } label: {
+                    Image(systemName: "info.circle").font(.system(size: 18)).foregroundStyle(Theme.secondary).frame(width: 36, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Info zu \(ex.name)")
+            }
+        }
+        .swipeActions {
+            if ex.isCustom {
+                Button(role: .destructive) { store.customExercises.removeAll { $0.id == ex.id } } label: { Label("Löschen", systemImage: "trash") }
+            }
+        }
+    }
+
+    @ViewBuilder private func check(_ ex: Exercise) -> some View {
+        if let n = selected.firstIndex(of: ex.id) {
+            Text("\(n + 1)").font(.app(15, .bold)).foregroundStyle(Theme.onAccent)
+                .frame(width: 30, height: 30).background(Theme.accent, in: Circle())
+        } else {
+            Circle().stroke(Theme.track, lineWidth: 2).frame(width: 30, height: 30)
         }
     }
 }
@@ -129,7 +140,7 @@ struct CustomExerciseView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name der Übung", text: $name).font(.app(17, .bold))
+                TextField("Name der Übung", text: $name).font(.app(17, .semibold))
                 Picker("Hauptmuskel", selection: $primary) {
                     ForEach(Muscle.allCases) { Text($0.name).tag($0) }
                 }
@@ -149,6 +160,7 @@ struct CustomExerciseView: View {
                 }
             }
             .font(.app(16))
+            .screenBackground()
             .navigationTitle("Eigene Übung")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

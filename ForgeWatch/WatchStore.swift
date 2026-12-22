@@ -7,10 +7,10 @@ import WatchConnectivity
 final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     @Published var plans: [WorkoutPlan] = []
     @Published var customExercises: [Exercise] = []
-    @Published var lastSets: [String: [LoggedSet]] = [:]
+    @Published var lastSets: [String: LoggedExercise] = [:]
     @Published var lastSync: Date?
     /// Auf der Uhr gemachte Trainings, die das Handy evtl. noch nicht kennt.
-    private var pending: [String: [LoggedSet]] = [:]
+    private var pending: [String: LoggedExercise] = [:]
     private var pendingDate: Date?
 
     private let url: URL = {
@@ -44,8 +44,8 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     /// Fertiges Training speichern und ans Handy schicken (kommt an, sobald das Handy erreichbar ist).
     func finish(_ log: WorkoutLog) {
         for ex in log.exercises where !ex.workSets.isEmpty {
-            lastSets[ex.exerciseId] = ex.sets
-            pending[ex.exerciseId] = ex.sets
+            lastSets[ex.exerciseId] = ex
+            pending[ex.exerciseId] = ex
         }
         pendingDate = log.end
         save()

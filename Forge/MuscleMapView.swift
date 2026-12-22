@@ -33,15 +33,15 @@ struct MuscleMapView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 16) {
-                figure(BodyMapData.front, front: true, label: "VORNE")
-                figure(BodyMapData.back, front: false, label: "HINTEN")
+                figure(BodyMapData.front, front: true, label: "Vorne")
+                figure(BodyMapData.back, front: false, label: "Hinten")
             }
             if showLegend {
                 HStack(spacing: 8) {
-                    Text("wenig").font(.app(11)).foregroundStyle(.secondary)
+                    Text("wenig").font(.app(13)).foregroundStyle(Theme.secondary)
                     LinearGradient(colors: [Self.heat(0.05), Self.heat(0.5), Self.heat(1)], startPoint: .leading, endPoint: .trailing)
                         .frame(height: 8).clipShape(Capsule())
-                    Text("sehr viel").font(.app(11)).foregroundStyle(.secondary)
+                    Text("sehr viel").font(.app(13)).foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -69,7 +69,8 @@ struct MuscleMapView: View {
                 }
             }
             .aspectRatio(0.5, contentMode: .fit)
-            Text(label).font(.app(11, .bold)).tracking(1.2).foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+            Text(label).font(.app(13)).foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
     }

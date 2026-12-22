@@ -1,9 +1,9 @@
-import SwiftUI
 import Charts
+import SwiftUI
 
 struct NutritionView: View {
-    @EnvironmentObject var store: AppStore
-    @EnvironmentObject var health: HealthManager
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var health: HealthManager
     @State private var day = Calendar.current.startOfDay(for: Date())
     @State private var adding: MealType?
     @State private var editing: FoodEntry?
@@ -14,353 +14,276 @@ struct NutritionView: View {
         let goals = store.nutritionGoals(healthAverage: health.dailyAverage7)
         let eaten = store.eaten(on: day)
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-
-                    if isToday { burnedCard }
-
-                    // Hauptkarte: gegessen vs. Ziel
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: 20) {
-                            ZStack {
-                                GoalRing(value: eaten.kcal, goal: goals.kcal, lineWidth: 16)
-                                VStack(spacing: 0) {
-                                    Text("\(Int((goals.kcal > 0 ? eaten.kcal / goals.kcal : 0) * 100)) %")
-                                        .font(.app(22, .heavy, italic: true))
-                                    Text("vom Ziel").font(.app(11)).foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(width: 124, height: 124)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("GEGESSEN").font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
-                                Text(Fmt.number(eaten.kcal)).font(.app(40, .heavy, italic: true)).monospacedDigit()
-                                    .lineLimit(1).minimumScaleFactor(0.6)
-                                Text("von \(Fmt.number(goals.kcal)) kcal").font(.app(14, .bold)).foregroundStyle(.secondary)
-                                let left = goals.kcal - eaten.kcal
-                                Text(left > 0 ? "Noch \(Fmt.number(left)) kcal" : "Ziel erreicht 💪")
-                                    .font(.app(13, .bold))
-                                    .padding(.horizontal, 10).padding(.vertical, 5)
-                                    .foregroundStyle(left > 0 ? .primary : Theme.onAccent)
-                                    .background(left > 0 ? Color.primary.opacity(0.08) : Theme.accent, in: Capsule())
-                            }
-                        }
-                        VStack(spacing: 12) {
-                            MacroBar(label: "Eiweiss", value: eaten.protein, goal: goals.protein, color: Theme.protein)
-                            MacroBar(label: "Kohlenhydrate", value: eaten.carbs, goal: goals.carbs, color: Theme.carbs)
-                            MacroBar(label: "Fett", value: eaten.fat, goal: goals.fat, color: Theme.fat)
-                        }
-                    }
-                    .padding(20)
-                    .background(GlowBackground(color: Theme.accent))
-
-                    Button { adding = MealType.forNow } label: {
-                        Label("Essen eintragen", systemImage: "plus")
-                    }
-                    .buttonStyle(AccentButtonStyle())
-
-                    if isToday {
-                        NutritionTipCard(situational: NutritionTips.situational(
-                            trainedToday: store.logs.contains { Calendar.current.isDateInToday($0.start) },
-                            eaten: eaten, goals: goals,
-                            waterMl: store.waterMl(on: day), waterGoal: store.settings.waterGoal))
-                        balanceCard(eaten: eaten, goals: goals)
-                    }
-
-                    if let hint = weightHint(goals: goals) { hint }
-
-                    ForEach(MealType.allCases) { meal in
-                        mealCard(meal)
-                    }
-
-                    waterCard
-
-                    goalInfo(goals)
+            Page {
+                header
+                EatenCard(eaten: eaten, goals: goals)
+                MealsCard(day: day, add: { adding = $0 }, edit: { editing = $0 })
+                WaterCard(day: day)
+                if isToday {
+                    TipCard(situational: NutritionTips.situational(
+                        trainedToday: store.trainedToday, eaten: eaten, goals: goals,
+                        waterMl: store.waterMl(on: day), waterGoal: store.settings.waterGoal))
+                    EnergyCard(eaten: eaten)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+                WeightHint()
+                GoalCard(goals: goals)
             }
-            .screenBackground()
-            .onAppear { health.refresh() }
-            .sheet(item: $adding) { meal in
-                AddFoodView(day: day, meal: meal)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .bottom) {
+                Button { adding = .forNow } label: { Label("Essen eintragen", systemImage: "plus") }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .padding(.horizontal, Space.page).padding(.vertical, 8)
+                    .background(Theme.background.opacity(0.94))
             }
-            .sheet(item: $editing) { entry in
-                AddFoodView(day: entry.date, meal: entry.meal, existing: entry)
+            .onAppear {
+                health.refresh()
+                if DemoData.wants("demoAddFood") { adding = .mittag }
+                if DemoData.wants("demoEditFood") { editing = store.foods(on: day).first }
             }
+            .sheet(item: $adding) { AddFoodView(day: day, meal: $0) }
+            .sheet(item: $editing) { AddFoodView(day: $0.date, meal: $0.meal, existing: $0) }
         }
     }
-
-    // MARK: Verbrannt (aus Apple Health)
-
-    private var burnedCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("VERBRANNT HEUTE").font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
-                Spacer()
-                Image(systemName: "flame.fill").foregroundStyle(Theme.protein)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(Fmt.number(health.totalToday)).font(.app(48, .heavy, italic: true)).monospacedDigit()
-                Text("kcal").font(.app(16, .bold)).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 0) {
-                burnStat(Theme.protein, "Aktiv (Bewegung)", health.activeToday)
-                burnStat(Color.primary.opacity(0.4), "Grundumsatz", health.restingToday)
-            }
-            if !health.lastDays.isEmpty {
-                Chart {
-                    ForEach(health.lastDays, id: \.date) { d in
-                        BarMark(x: .value("Tag", d.date, unit: .day), y: .value("kcal", d.resting))
-                            .foregroundStyle(Color.primary.opacity(0.25))
-                        BarMark(x: .value("Tag", d.date, unit: .day), y: .value("kcal", d.active))
-                            .foregroundStyle(Theme.protein)
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .day)) { _ in
-                        AxisValueLabel(format: .dateTime.weekday(.narrow))
-                    }
-                }
-                .frame(height: 130)
-                if let avg = health.dailyAverage7 {
-                    Text("Ø letzte 7 Tage: \(Fmt.number(avg)) kcal pro Tag").font(.app(13)).foregroundStyle(.secondary)
-                }
-            }
-            Text("Misst deine Apple Watch den ganzen Tag und schreibt es in Apple Health, auch ohne FORGE auf der Uhr.")
-                .font(.app(11)).foregroundStyle(.secondary)
-        }
-        .padding(20)
-        .background(GlowBackground(color: Theme.protein))
-    }
-
-    private func burnStat(_ color: Color, _ label: String, _ v: Double) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 5) {
-                Circle().fill(color).frame(width: 8, height: 8)
-                Text(label).font(.app(12)).foregroundStyle(.secondary)
-            }
-            Text("\(Fmt.number(v)) kcal").font(.app(17, .bold)).monospacedDigit()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // MARK: Kopf mit Tageswechsel
 
     private var header: some View {
-        HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(isToday ? "HEUTE" : Fmt.dayFormatter.string(from: day).uppercased())
-                    .font(.app(13, .bold)).tracking(1.2).foregroundStyle(.secondary)
-                HeadlineText(text: "Ernährung", size: 36)
+        HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isToday ? "Heute" : Fmt.longDayFormatter.string(from: day)).font(.app(15, .medium)).foregroundStyle(Theme.secondary)
+                Text("Ernährung").font(.display(36)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
             }
-            Spacer()
-            HStack(spacing: 8) {
-                dayButton("chevron.left") { shift(-1) }
-                dayButton("chevron.right") { shift(1) }.disabled(isToday).opacity(isToday ? 0.3 : 1)
-            }
-            .padding(.bottom, 6)
+            Spacer(minLength: 0)
+            IconButton(icon: "chevron.left", label: "Voriger Tag") { shift(-1) }
+            IconButton(icon: "chevron.right", label: "Nächster Tag") { shift(1) }
+                .disabled(isToday).opacity(isToday ? 0.35 : 1)
         }
-    }
-
-    private func dayButton(_ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .bold))
-                .frame(width: 38, height: 38)
-                .cardStyle(radius: 19)
-        }
-        .buttonStyle(.plain)
+        .padding(.top, 8).padding(.bottom, 4)
     }
 
     private func shift(_ days: Int) {
         if let d = Calendar.current.date(byAdding: .day, value: days, to: day) { day = Calendar.current.startOfDay(for: d) }
     }
+}
 
-    // MARK: Bilanz
+// MARK: - Karten
 
-    private func balanceCard(eaten: Macros, goals: NutritionGoals) -> some View {
-        let burned = health.totalToday
-        let balance = eaten.kcal - burned
-        return Card {
-            SectionTitle(text: "Bilanz heute")
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(balance >= 0 ? "+" : "−")\(Fmt.number(abs(balance)))")
-                    .font(.app(36, .heavy, italic: true)).monospacedDigit()
-                    .foregroundStyle(balance >= 0 ? Theme.accent : .primary)
-                Text("kcal").font(.app(15, .bold)).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 0) {
-                stat("Gegessen", eaten.kcal)
-                Text("−").font(.app(18, .bold)).foregroundStyle(.secondary).frame(width: 24)
-                stat("Verbraucht bisher", burned)
-            }
-            Text(balance >= Double(store.settings.surplus)
-                 ? "Stark! Du bist im Überschuss. So wachsen Muskeln."
-                 : "Für Muskelaufbau solltest du am Tagesende etwa +\(store.settings.surplus) kcal im Plus sein. Der Verbrauch steigt im Laufe des Tages noch.")
-                .font(.app(13)).foregroundStyle(.secondary)
-        }
-    }
+/// Gegessen im Verhältnis zum Ziel.
+private struct EatenCard: View {
+    let eaten: Macros
+    let goals: NutritionGoals
 
-    private func stat(_ label: String, _ v: Double) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.app(12)).foregroundStyle(.secondary)
-            Text("\(Fmt.number(v)) kcal").font(.app(16, .bold)).monospacedDigit()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // MARK: Gewichtstrend (Hardgainer-Hilfe)
-
-    private func weightHint(goals: NutritionGoals) -> AnyView? {
-        guard let change = store.weeklyWeightChange else {
-            if store.latestWeight == nil {
-                return AnyView(Card {
-                    Label("Wiege dich 1–2× pro Woche", systemImage: "scalemass.fill").font(.app(15, .bold))
-                    Text("Dann prüft FORGE, ob du genug isst, und passt dein Ziel an. Eintragen unter Profil.")
-                        .font(.app(13)).foregroundStyle(.secondary)
-                })
-            }
-            return nil
-        }
-        if change < 0.15 {
-            return AnyView(Card {
-                Label("Du nimmst zu langsam zu", systemImage: "arrow.up.right.circle.fill").font(.app(15, .bold))
-                Text("In den letzten Wochen: \(change >= 0 ? "+" : "")\(String(format: "%.2f", change)) kg pro Woche. Ziel für Muskelaufbau: +0.25 bis +0.5 kg. Typisch für Hardgainer: Iss etwas mehr.")
-                    .font(.app(13)).foregroundStyle(.secondary)
-                Button("Ziel um 150 kcal erhöhen") { store.settings.surplus += 150 }
-                    .buttonStyle(AccentButtonStyle(compact: true))
-            })
-        }
-        if change > 0.6 {
-            return AnyView(Card {
-                Label("Du nimmst sehr schnell zu", systemImage: "info.circle.fill").font(.app(15, .bold))
-                Text("+\(String(format: "%.2f", change)) kg pro Woche. Über +0.5 kg wird oft mehr Fett als Muskel aufgebaut.")
-                    .font(.app(13)).foregroundStyle(.secondary)
-                Button("Ziel um 100 kcal senken") { store.settings.surplus = max(0, store.settings.surplus - 100) }
-                    .buttonStyle(OutlineButtonStyle())
-            })
-        }
-        return nil
-    }
-
-    // MARK: Mahlzeiten
-
-    private func mealCard(_ meal: MealType) -> some View {
-        let entries = store.foods(on: day).filter { $0.meal == meal }
-        let kcal = entries.reduce(0) { $0 + $1.macros.kcal }
-        return Card {
-            HStack {
-                Image(systemName: meal.icon)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text(meal.name).font(.app(17, .bold))
-                Spacer()
-                if kcal > 0 { Text("\(Fmt.number(kcal)) kcal").font(.app(15, .bold)).monospacedDigit() }
-                Button { adding = meal } label: {
-                    Image(systemName: "plus").font(.system(size: 14, weight: .bold))
-                        .frame(width: 32, height: 32)
-                        .background(Color.primary.opacity(0.08), in: Circle())
+    var body: some View {
+        let left = goals.kcal - eaten.kcal
+        Card(spacing: 18) {
+            HStack(spacing: 20) {
+                GoalRing(value: eaten.kcal, goal: goals.kcal, lineWidth: 14) {
+                    Text("\(Int((goals.kcal > 0 ? eaten.kcal / goals.kcal : 0) * 100)) %").font(.display(26))
                 }
-                .buttonStyle(.plain)
+                .frame(width: 124, height: 124)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Fmt.number(eaten.kcal)).font(.display(44)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text("von \(Fmt.number(goals.kcal)) kcal").font(.app(15)).foregroundStyle(Theme.secondary)
+                    Text(left > 0 ? "Noch \(Fmt.number(left)) kcal" : "Ziel erreicht")
+                        .font(.app(16, .semibold)).foregroundStyle(left > 0 ? .primary : Theme.accentText)
+                }
             }
-            ForEach(entries) { e in
-                Button { editing = e } label: { entryRow(e) }.buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            VStack(spacing: 12) {
+                MacroBar(label: "Eiweiss", value: eaten.protein, goal: goals.protein, color: Theme.protein)
+                MacroBar(label: "Kohlenhydrate", value: eaten.carbs, goal: goals.carbs, color: Theme.carbs)
+                MacroBar(label: "Fett", value: eaten.fat, goal: goals.fat, color: Theme.fat)
+            }
+        }
+    }
+}
+
+private struct MealsCard: View {
+    @EnvironmentObject private var store: AppStore
+    let day: Date
+    let add: (MealType) -> Void
+    let edit: (FoodEntry) -> Void
+
+    var body: some View {
+        let foods = store.foods(on: day)
+        Card(spacing: 4) {
+            ForEach(MealType.allCases) { meal in
+                let entries = foods.filter { $0.meal == meal }
+                let kcal = entries.reduce(0) { $0 + $1.macros.kcal }
+                HStack(spacing: 12) {
+                    Image(systemName: meal.icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.secondary)
+                        .frame(width: 24).accessibilityHidden(true)
+                    Text(meal.name).font(.app(17, .semibold))
+                    Spacer(minLength: 8)
+                    if kcal > 0 { Text("\(Fmt.number(kcal)) kcal").font(.app(15)).monospacedDigit().foregroundStyle(Theme.secondary) }
+                    IconButton(icon: "plus", label: "\(meal.name) eintragen") { add(meal) }
+                }
+                ForEach(entries) { e in
+                    Button { edit(e) } label: { row(e) }.buttonStyle(RowButtonStyle())
+                }
+                if meal != MealType.allCases.last { Divider().overlay(Theme.line).padding(.vertical, 4) }
             }
         }
     }
 
-    private func entryRow(_ e: FoodEntry) -> some View {
-        HStack(spacing: 12) {
-            if let img = FoodPhotos.load(e.photo) {
-                Image(uiImage: img).resizable().scaledToFill()
-                    .frame(width: 48, height: 48)
+    private func row(_ e: FoodEntry) -> some View {
+        let m = e.macros
+        return HStack(spacing: 12) {
+            if let img = FoodPhotos.thumbnail(e.photo) {
+                Image(uiImage: img).resizable().scaledToFill().frame(width: 48, height: 48)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else {
-                Image(systemName: "fork.knife").font(.system(size: 16, weight: .bold)).foregroundStyle(.secondary)
-                    .frame(width: 48, height: 48)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(e.title).font(.app(15, .bold)).lineLimit(1)
-                HStack(spacing: 8) {
-                    dot(Theme.protein, e.macros.protein)
-                    dot(Theme.carbs, e.macros.carbs)
-                    dot(Theme.fat, e.macros.fat)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(e.title).font(.app(16)).lineLimit(1)
+                Text("\(Int(m.protein.rounded())) g Eiweiss · \(Int(m.carbs.rounded())) g Kohlenh. · \(Int(m.fat.rounded())) g Fett")
+                    .font(.app(13)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
-            Spacer()
-            Text("\(Fmt.number(e.macros.kcal))").font(.app(16, .bold)).monospacedDigit()
+            Spacer(minLength: 8)
+            Text(Fmt.number(m.kcal)).font(.app(16, .semibold)).monospacedDigit()
+            Chevron()
         }
-        .padding(.top, 4)
-        .contentShape(Rectangle())
+        .padding(.leading, e.photo == nil ? 36 : 0)
+        .frame(minHeight: 48)
     }
+}
 
-    private func dot(_ color: Color, _ g: Double) -> some View {
-        HStack(spacing: 3) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text("\(Int(g.rounded())) g").font(.app(12)).foregroundStyle(.secondary)
-        }
-    }
+private struct WaterCard: View {
+    @EnvironmentObject private var store: AppStore
+    let day: Date
 
-    // MARK: Wasser
-
-    private var waterCard: some View {
+    var body: some View {
         let ml = store.waterMl(on: day)
         let goal = store.settings.waterGoal
-        return Card {
-            HStack {
-                SectionTitle(text: "Wasser", trailing: "Ziel \(String(format: "%.1f", Double(goal) / 1000)) L")
-            }
-            HStack(alignment: .center, spacing: 14) {
-                Text(String(format: "%.2f L", Double(ml) / 1000))
-                    .font(.app(28, .heavy, italic: true)).monospacedDigit()
-                Spacer()
-                Button { store.addWater(-250, on: day) } label: {
-                    Image(systemName: "minus").font(.system(size: 15, weight: .bold)).frame(width: 40, height: 40)
-                        .background(Color.primary.opacity(0.08), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(ml == 0)
-                Button { store.addWater(250, on: day) } label: {
-                    Label("Glas", systemImage: "drop.fill").font(.app(15, .bold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 16).frame(height: 40)
-                        .background(Theme.carbs, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.carbs.opacity(0.15))
-                    Capsule().fill(Theme.carbs).frame(width: geo.size.width * min(1, Double(ml) / Double(max(goal, 1))))
-                }
-            }
-            .frame(height: 8)
-        }
-    }
-
-    // MARK: Erklärung des Ziels
-
-    private func goalInfo(_ g: NutritionGoals) -> some View {
         Card {
-            SectionTitle(text: "So ist dein Ziel berechnet")
-            infoRow("Erhaltungsbedarf", "\(Fmt.number(g.maintenance)) kcal")
-            Text(g.source).font(.app(12)).foregroundStyle(.secondary)
-            infoRow("+ Überschuss für Muskelaufbau", "\(Int(g.surplus)) kcal")
-            Divider()
-            infoRow("Tagesziel", "\(Fmt.number(g.kcal)) kcal")
-            infoRow("Eiweiss (2 g pro kg)", "\(Int(g.protein)) g")
-            Stepper("Überschuss: \(store.settings.surplus) kcal", value: $store.settings.surplus, in: 0...1200, step: 50)
-                .font(.app(14))
-            Text("Warum? Muskeln brauchen Baumaterial (Eiweiss) und Energie. Ohne Überschuss wächst ein Hardgainer kaum, egal wie gut er trainiert.")
-                .font(.app(12)).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Stat(value: Fmt.weight(Double(ml) / 1000), unit: "L", label: "Wasser, Ziel \(Fmt.weight(Double(goal) / 1000)) L", size: 32)
+                IconButton(icon: "minus", label: "Ein Glas weniger", size: 48) { store.addWater(-250, on: day) }
+                    .disabled(ml == 0).opacity(ml == 0 ? 0.4 : 1)
+                Button { store.addWater(250, on: day) } label: { Label("Glas", systemImage: "plus") }
+                    .buttonStyle(SecondaryButtonStyle()).frame(width: 104)
+            }
+            ProgressTrack(value: Double(ml) / Double(max(goal, 1)), color: Theme.fat)
+        }
+        .sensoryFeedback(.increase, trigger: ml)
+    }
+}
+
+/// Verbrauch aus Apple Health und Bilanz.
+private struct EnergyCard: View {
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var health: HealthManager
+    let eaten: Macros
+
+    var body: some View {
+        let balance = eaten.kcal - health.totalToday
+        Card(spacing: 14) {
+            CardTitle(text: "Verbraucht heute")
+            HStack {
+                Stat(value: Fmt.number(health.totalToday), unit: "kcal", label: "bisher insgesamt", size: 32)
+                Stat(value: (balance >= 0 ? "+" : "−") + Fmt.number(abs(balance)), unit: "kcal", label: "gegessen minus verbraucht", size: 32)
+            }
+            if !health.lastDays.isEmpty {
+                Chart(health.lastDays, id: \.date) { d in
+                    BarMark(x: .value("Tag", d.date, unit: .day), y: .value("kcal", d.resting), width: .ratio(0.62))
+                        .foregroundStyle(Theme.secondary.opacity(0.45))
+                    BarMark(x: .value("Tag", d.date, unit: .day), y: .value("kcal", d.active), width: .ratio(0.62))
+                        .foregroundStyle(Theme.accent)
+                }
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day)) { _ in
+                        AxisValueLabel(format: Date.FormatStyle(locale: Fmt.locale).weekday(.abbreviated), centered: true)
+                    }
+                }
+                .chartYAxis { quietAxis }
+                .frame(height: 140)
+            }
+            legend(Theme.accent, "Bewegung", health.activeToday)
+            legend(Theme.secondary.opacity(0.45), "Grundumsatz (im Ruhezustand)", health.restingToday)
+            if let avg = health.dailyAverage7 { ValueRow(label: "Schnitt der letzten 7 Tage", value: "\(Fmt.number(avg)) kcal") }
+            Text(balance >= Double(store.settings.surplus)
+                 ? "Du bist im Plus. So haben deine Muskeln Energie zum Wachsen."
+                 : "Für den Muskelaufbau solltest du am Abend etwa \(store.settings.surplus) kcal im Plus sein. Der Verbrauch steigt heute noch.")
+                .font(.app(14)).foregroundStyle(Theme.secondary)
         }
     }
 
-    private func infoRow(_ l: String, _ v: String) -> some View {
-        HStack { Text(l).font(.app(14)); Spacer(); Text(v).font(.app(14, .bold)).monospacedDigit() }
+    private func legend(_ color: Color, _ label: String, _ value: Double) -> some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 12, height: 12).accessibilityHidden(true)
+            ValueRow(label: label, value: "\(Fmt.number(value)) kcal")
+        }
+    }
+}
+
+/// Prüft anhand des Körpergewichts, ob das Kalorienziel passt.
+private struct WeightHint: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        if let change = store.weeklyWeightChange {
+            if change < 0.15 {
+                Notice(icon: "arrow.up.right", title: "Du nimmst langsam zu",
+                       text: "\(Fmt.signed(change)) kg pro Woche. Für den Muskelaufbau sind etwa +0.25 bis +0.5 kg ideal. Iss etwas mehr.") {
+                    Button("Tagesziel um 150 kcal erhöhen") { store.settings.surplus = min(1200, store.settings.surplus + 150) }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            } else if change > 0.6 {
+                Notice(icon: "arrow.up", title: "Du nimmst schnell zu",
+                       text: "\(Fmt.signed(change)) kg pro Woche. Über +0.5 kg wird oft mehr Fett als Muskel aufgebaut.") {
+                    Button("Tagesziel um 100 kcal senken") { store.settings.surplus = max(0, store.settings.surplus - 100) }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            }
+        } else if store.latestWeight == nil {
+            Notice(icon: "scalemass", title: "Wiege dich 1 bis 2 Mal pro Woche",
+                   text: "Trag dein Gewicht im Profil ein. Dann prüft FORGE, ob du genug isst.")
+        }
+    }
+}
+
+private struct GoalCard: View {
+    @EnvironmentObject private var store: AppStore
+    let goals: NutritionGoals
+
+    var body: some View {
+        Card {
+            CardTitle(text: "So entsteht dein Ziel")
+            ValueRow(label: "Verbrauch pro Tag", value: "\(Fmt.number(goals.maintenance)) kcal")
+            ValueRow(label: "Extra zum Aufbauen", value: "+\(Int(goals.surplus)) kcal")
+            ValueRow(label: "Tagesziel", value: "\(Fmt.number(goals.kcal)) kcal", tint: Theme.accentText)
+            ValueRow(label: "Eiweiss (2 g pro kg)", value: "\(Int(goals.protein)) g")
+            Text("Grundlage: \(goals.source).").font(.app(14)).foregroundStyle(Theme.secondary)
+            Divider().overlay(Theme.line)
+            Stepper("Extra: \(store.settings.surplus) kcal", value: $store.settings.surplus, in: 0...1200, step: 50).font(.app(16))
+        }
+    }
+}
+
+/// Tipps, die gerade passen, sonst der Tipp des Tages.
+private struct TipCard: View {
+    let situational: [NutritionTips.Tip]
+    @State private var offset = 0
+
+    var body: some View {
+        Card {
+            HStack {
+                Text(situational.isEmpty ? "Tipp des Tages" : "Jetzt sinnvoll").font(.app(17, .semibold))
+                Spacer()
+                if situational.isEmpty {
+                    Button("Nächster") { withAnimation { offset += 1 } }.font(.app(15, .semibold)).frame(minHeight: 44)
+                }
+            }
+            if situational.isEmpty {
+                row(NutritionTips.tipOfDay(offset: offset)).id(offset).transition(.opacity)
+            } else {
+                ForEach(situational, id: \.self) { row($0) }
+            }
+        }
+    }
+
+    private func row(_ tip: NutritionTips.Tip) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: tip.icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accentText)
+                .frame(width: 24).padding(.top, 1).accessibilityHidden(true)
+            Text(tip.text).font(.app(15)).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

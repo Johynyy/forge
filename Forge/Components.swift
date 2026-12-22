@@ -1,127 +1,144 @@
 import SwiftUI
 
-struct Card<Content: View>: View {
-    var padding: CGFloat = 16
+// Bausteine, aus denen jeder Bildschirm besteht. Nur hier wird festgelegt, wie Karten, Knöpfe und Titel aussehen.
+
+enum Space {
+    static let page: CGFloat = 16
+    static let gap: CGFloat = 12
+}
+
+// MARK: - Seite
+
+/// Scrollbare Seite mit Titel, einheitlichem Rand und Abstand.
+struct Page<Content: View>: View {
+    var title: String? = nil
+    var subtitle: String? = nil
     @ViewBuilder var content: Content
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
-            .padding(padding)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.gap) {
+                if let title {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let subtitle {
+                            Text(subtitle).font(.app(15, .medium)).foregroundStyle(Theme.secondary)
+                        }
+                        Text(title).font(.display(36)).accessibilityAddTraits(.isHeader)
+                            .lineLimit(2).minimumScaleFactor(0.8)
+                    }
+                    .padding(.top, 8).padding(.bottom, 4)
+                }
+                content
+            }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassCard(radius: 24)
+            .padding(.horizontal, Space.page)
+            .padding(.bottom, 28)
+            .offset(y: -DemoData.scrolled)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.background.ignoresSafeArea())
     }
 }
 
-/// Glas-Karte: halbtransparent über dem leuchtenden Hintergrund, mit feinem Lichtrand oben.
-struct GlassCardModifier: ViewModifier {
-    var radius: CGFloat
-    @Environment(\.colorScheme) private var scheme
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content
-            .background {
-                ZStack {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(Theme.card.opacity(scheme == .dark ? 0.62 : 0.72))
-                }
-            }
-            .overlay(
-                shape.stroke(LinearGradient(colors: [Color.primary.opacity(scheme == .dark ? 0.16 : 0.10),
-                                                     Color.primary.opacity(0.03)],
-                                            startPoint: .top, endPoint: .bottom), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.06), radius: 18, y: 8)
+// MARK: - Karten
+
+struct Card<Content: View>: View {
+    var padding: CGFloat = 16
+    var spacing: CGFloat = 12
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) { content }
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
     }
 }
 
 extension View {
-    func glassCard(radius: CGFloat = 24) -> some View { modifier(GlassCardModifier(radius: radius)) }
-}
+    /// Karten-Fläche: ruhig, ohne Schatten, mit feiner Kante.
+    func surface(_ radius: CGFloat = Theme.cardRadius) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Theme.surface, in: shape).overlay(shape.strokeBorder(Theme.line, lineWidth: 1))
+    }
 
-/// Leuchtender Hintergrund: dunkel mit weichen Farbflächen (Signalfarbe oben links, Violett oben rechts).
-struct AuroraBackground: View {
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let strength = scheme == .dark ? 1.0 : 0.6
-        ZStack {
-            Theme.background
-            RadialGradient(colors: [Theme.accent.opacity(0.22 * strength), .clear],
-                           center: UnitPoint(x: 0.0, y: 0.0), startRadius: 0, endRadius: 420)
-            RadialGradient(colors: [PlanPalette.colors[1].opacity(0.20 * strength), .clear],
-                           center: UnitPoint(x: 1.05, y: 0.12), startRadius: 0, endRadius: 380)
-            RadialGradient(colors: [PlanPalette.colors[3].opacity(0.08 * strength), .clear],
-                           center: UnitPoint(x: 0.2, y: 1.0), startRadius: 0, endRadius: 420)
-        }
-        .ignoresSafeArea()
+    /// Fläche auf einer Karte (Felder, kleine Kästen).
+    func control(_ radius: CGFloat = Theme.controlRadius) -> some View {
+        background(Theme.control, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
+    /// Hintergrund für Listen und Formulare.
+    func screenBackground() -> some View {
+        scrollContentBackground(.hidden).background(Theme.background.ignoresSafeArea())
     }
 }
 
+/// Titel in einer Karte, rechts optional ein Wert oder ein Pfeil.
+struct CardTitle: View {
+    let text: String
+    var trailing: String? = nil
+    var chevron = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(text).font(.app(17, .semibold)).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if let trailing { Text(trailing).font(.app(14)).foregroundStyle(Theme.secondary) }
+            if chevron { Chevron() }
+        }
+    }
+}
+
+/// Titel zwischen Karten.
 struct SectionTitle: View {
     let text: String
     var trailing: String? = nil
+
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            HStack(spacing: 7) {
-                Circle().fill(Theme.accent).frame(width: 6, height: 6)
-                    .shadow(color: Theme.accent.opacity(0.8), radius: 4)
-                    .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 1 }
-                Text(text.uppercased())
-                    .font(.app(13, .bold))
-                    .tracking(1.6)
-                    .foregroundStyle(.secondary)
-            }
+            Text(text).font(.display(22, .bold)).accessibilityAddTraits(.isHeader)
             Spacer()
-            if let trailing {
-                Text(trailing).font(.app(13)).foregroundStyle(.secondary)
-            }
+            if let trailing { Text(trailing).font(.app(14)).foregroundStyle(Theme.secondary) }
         }
-        .padding(.top, 8)
+        .padding(.top, 12)
     }
 }
 
-struct BigNumber: View {
-    let value: String
-    let unit: String
-    var label: String? = nil
-    var size: CGFloat = 40
+struct Chevron: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.app(size, .heavy, italic: true)).monospacedDigit()
-                Text(unit).font(.app(15, .bold)).foregroundStyle(.secondary)
-            }
-            if let label { Text(label).font(.app(13)).foregroundStyle(.secondary) }
-        }
+        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
+            .accessibilityHidden(true)
     }
 }
 
-struct Chip: View {
-    let text: String
-    var filled = false
+/// Hinweis-Karte: Symbol, Titel, Text und optional Knöpfe darunter.
+struct Notice<Actions: View>: View {
+    let icon: String
+    let title: String
+    var text: String? = nil
+    var tint: Color = Theme.accentText
+    @ViewBuilder var actions: Actions
+
     var body: some View {
-        Text(text)
-            .font(.app(13, .bold))
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .foregroundStyle(filled ? Theme.onAccent : .primary)
-            .background {
-                if filled {
-                    Capsule().fill(Theme.accent).shadow(color: Theme.accent.opacity(0.45), radius: 8, y: 2)
-                } else {
-                    Capsule().fill(.ultraThinMaterial)
+        Card {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
+                    .frame(width: 24).padding(.top, 1).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.app(16, .semibold)).fixedSize(horizontal: false, vertical: true)
+                    if let text {
+                        Text(text).font(.app(14)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
-            .overlay(Capsule().stroke(Color.primary.opacity(filled ? 0 : 0.10), lineWidth: 1))
+            actions
+        }
     }
 }
 
-struct ChangeBadge: View {
-    let percent: Double
-    var body: some View {
-        let up = percent >= 0
-        Text("\(up ? "+" : "")\(Int(percent.rounded())) %")
-            .font(.app(12, .bold))
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .foregroundStyle(up ? Theme.onAccent : .white)
-            .background(up ? Theme.accent : Theme.danger.opacity(0.85), in: Capsule())
+extension Notice where Actions == EmptyView {
+    init(icon: String, title: String, text: String? = nil, tint: Color = Theme.accentText) {
+        self.init(icon: icon, title: title, text: text, tint: tint) { EmptyView() }
     }
 }
 
@@ -129,221 +146,385 @@ struct EmptyState: View {
     let icon: String
     let title: String
     let text: String
+
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 34, weight: .bold))
-            Text(title).font(.app(18, .bold))
-            Text(text).font(.app(15)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.secondary)
+                .padding(.bottom, 4).accessibilityHidden(true)
+            Text(title).font(.app(17, .semibold))
+            Text(text).font(.app(15)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
+        .padding(.vertical, 28)
     }
 }
 
-/// Info zu einer Übung: Muskeln, Gerät, Typ. (Animationen folgen in Version 3.)
-struct ExerciseInfoView: View {
-    let exercise: Exercise
+// MARK: - Knöpfe
+
+private struct PressEffect: ViewModifier {
+    let pressed: Bool
+    func body(content: Content) -> some View {
+        content.scaleEffect(pressed ? 0.97 : 1).opacity(pressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.12), value: pressed)
+    }
+}
+
+/// Der eine wichtige Knopf pro Bildschirm.
+struct PrimaryButtonStyle: ButtonStyle {
+    var height: CGFloat = 56
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.app(18, .bold))
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .foregroundStyle(enabled ? Theme.onAccent : Theme.secondary)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity).frame(minHeight: height)
+            .background(enabled ? Theme.accent : Theme.control,
+                        in: RoundedRectangle(cornerRadius: height * 0.32, style: .continuous))
+            .modifier(PressEffect(pressed: configuration.isPressed))
+    }
+}
+
+struct SecondaryButtonStyle: ButtonStyle {
+    var height: CGFloat = 48
+    var tint: Color = .primary
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.app(16, .semibold))
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity).frame(minHeight: height)
+            .control()
+            .contentShape(Rectangle())
+            .modifier(PressEffect(pressed: configuration.isPressed))
+    }
+}
+
+/// Für antippbare Karten und Zeilen.
+struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.contentShape(Rectangle()).modifier(PressEffect(pressed: configuration.isPressed))
+    }
+}
+
+/// Runder Symbol-Knopf, mindestens 44 Punkte gross (gut zu treffen).
+struct IconButton: View {
+    let icon: String
+    let label: String
+    var size: CGFloat = 44
+    let action: () -> Void
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HeadlineText(text: exercise.name, size: 28)
-                if ExerciseMedia.hasImages(exercise.id) {
-                    ExerciseAnimationView(exerciseId: exercise.id)
-                    if let note = ExerciseMedia.similarNote[exercise.id] {
-                        Text(note).font(.app(12)).foregroundStyle(.secondary)
-                    }
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary)
+                .frame(width: size, height: size)
+                .background(Theme.control, in: Circle())
+        }
+        .buttonStyle(RowButtonStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// Auswahl aus wenigen Möglichkeiten, gleich breite Knöpfe nebeneinander.
+struct ChoiceRow<Value: Hashable>: View {
+    let options: [(value: Value, label: String)]
+    let selection: Value?
+    var height: CGFloat = 48
+    let select: (Value) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(options, id: \.value) { option in
+                let on = option.value == selection
+                Button { select(option.value) } label: {
+                    Text(option.label).font(.app(15, .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                        .foregroundStyle(on ? Theme.onAccent : .primary)
+                        .frame(maxWidth: .infinity).frame(minHeight: height)
+                        .background(on ? Theme.accent : Theme.control,
+                                    in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                 }
-                if let url = URL(string: "https://www.youtube.com/results?search_query="
-                                 + (exercise.name + " Ausführung").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).orEmpty) {
-                    Link(destination: url) {
-                        Label("Video auf YouTube ansehen", systemImage: "play.rectangle.fill")
-                            .font(.app(15, .bold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Color(red: 0.9, green: 0.1, blue: 0.1), in: Capsule())
-                    }
-                }
-                HStack(spacing: 8) {
-                    Chip(text: exercise.equipment.name, filled: true)
-                    Chip(text: exercise.mechanic.name)
-                }
-                MuscleMapView(values: Dictionary(uniqueKeysWithValues:
-                    exercise.primary.map { ($0, 1.0) } + exercise.secondary.filter { !exercise.primary.contains($0) }.map { ($0, 0.45) }),
-                    maxValue: 1, showLegend: false)
-                    .frame(height: 260)
-                SectionTitle(text: "Hauptmuskeln")
-                Text(exercise.primary.map(\.name).joined(separator: ", ")).font(.app(17, .bold))
-                if !exercise.secondary.isEmpty {
-                    SectionTitle(text: "Unterstützend")
-                    Text(exercise.secondary.map(\.name).joined(separator: ", ")).font(.app(17))
-                }
+                .buttonStyle(RowButtonStyle())
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
-            .padding(20)
         }
-        .presentationDetents([.medium, .large])
+        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 
-extension View {
-    func screenBackground() -> some View {
-        self.scrollContentBackground(.hidden).background(AuroraBackground())
-    }
+// MARK: - Kleine Teile
 
-    /// Einheitliche Karten-Optik für eigene Flächen (gleiche Ecken + feine Kante wie Card).
-    func cardStyle(radius: CGFloat = 22) -> some View {
-        self.glassCard(radius: radius)
-    }
-}
+struct Chip: View {
+    let text: String
+    var icon: String? = nil
+    var filled = false
 
-/// Farbige Leuchtfläche für Hero-Karten (modern statt einfarbig).
-struct GlowBackground: View {
-    let color: Color
-    var radius: CGFloat = 26
     var body: some View {
-        ZStack {
-            Theme.card
-            RadialGradient(colors: [color.opacity(0.65), color.opacity(0.0)], center: .topTrailing, startRadius: 10, endRadius: 380)
-            RadialGradient(colors: [color.opacity(0.25), .clear], center: .bottomLeading, startRadius: 0, endRadius: 300)
-            LinearGradient(colors: [color.opacity(0.14), .clear], startPoint: .top, endPoint: .bottom)
+        HStack(spacing: 5) {
+            if let icon { Image(systemName: icon).font(.system(size: 12, weight: .bold)) }
+            Text(text).font(.app(14, .semibold)).lineLimit(1)
         }
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .stroke(LinearGradient(colors: [color.opacity(0.7), color.opacity(0.15)], startPoint: .topTrailing, endPoint: .bottomLeading), lineWidth: 1.2))
-        .shadow(color: color.opacity(0.25), radius: 24, y: 10)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .foregroundStyle(filled ? Theme.onAccent : .primary)
+        .background(filled ? Theme.accent : Theme.control, in: Capsule())
     }
 }
 
-/// Fortschrittsbalken für Nährwerte.
+/// Zahl mit Beschriftung.
+struct Stat: View {
+    let value: String
+    var unit: String? = nil
+    let label: String
+    var size: CGFloat = 26
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.display(size)).lineLimit(1).minimumScaleFactor(0.6)
+                if let unit { Text(unit).font(.app(14, .medium)).foregroundStyle(Theme.secondary) }
+            }
+            Text(label).font(.app(13)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Zeile „Beschriftung … Wert“.
+struct ValueRow: View {
+    let label: String
+    let value: String
+    var tint: Color = .primary
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).font(.app(15)).foregroundStyle(Theme.secondary)
+            Spacer(minLength: 12)
+            Text(value).font(.app(15, .semibold)).monospacedDigit().foregroundStyle(tint).multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Veränderung in Prozent, mit Pfeil (nicht nur mit Farbe).
+struct ChangeBadge: View {
+    let percent: Double
+
+    var body: some View {
+        let n = Int(percent.rounded())
+        HStack(spacing: 3) {
+            Image(systemName: n > 0 ? "arrow.up" : (n < 0 ? "arrow.down" : "equal")).font(.system(size: 10, weight: .bold))
+            Text("\(abs(n)) %").font(.app(13, .semibold)).monospacedDigit()
+        }
+        .foregroundStyle(n > 0 ? Theme.accentText : Theme.secondary)
+        .accessibilityLabel(n >= 0 ? "plus \(n) Prozent" : "minus \(abs(n)) Prozent")
+    }
+}
+
+/// Fortschrittsbalken.
+struct ProgressTrack: View {
+    let value: Double
+    var color: Color = Theme.accent
+    var height: CGFloat = 8
+
+    var body: some View {
+        GeometryReader { geo in
+            let fraction = value.isFinite ? min(1, max(0, value)) : 0
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.track)
+                Capsule().fill(color).frame(width: fraction == 0 ? 0 : max(height, geo.size.width * fraction))
+            }
+        }
+        .frame(height: height)
+        .animation(.easeOut(duration: 0.35), value: value)
+        .accessibilityHidden(true)
+    }
+}
+
 struct MacroBar: View {
     let label: String
     let value: Double
     let goal: Double
     let color: Color
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(label).font(.app(13, .bold))
+                Text(label).font(.app(14, .medium))
                 Spacer()
-                Text("\(Int(value.rounded())) / \(Int(goal.rounded())) g").font(.app(12)).foregroundStyle(.secondary).monospacedDigit()
+                Text("\(Int(value.rounded())) / \(Int(goal.rounded())) g").font(.app(14)).foregroundStyle(Theme.secondary).monospacedDigit()
             }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(color.opacity(0.15))
-                    Capsule().fill(color).frame(width: geo.size.width * min(1, goal > 0 ? value / goal : 0))
-                }
-            }
-            .frame(height: 8)
+            ProgressTrack(value: goal > 0 ? value / goal : 0, color: color)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Ring: gegessen im Verhältnis zum Ziel.
-struct GoalRing: View {
+/// Ring: erreicht im Verhältnis zum Ziel.
+struct GoalRing<Content: View>: View {
     let value: Double
     let goal: Double
-    var color: Color = Theme.accent
-    var lineWidth: CGFloat = 14
-    var body: some View {
-        let p = goal > 0 ? value / goal : 0
-        ZStack {
-            Circle().stroke(color.opacity(0.14), lineWidth: lineWidth)
-            Circle().trim(from: 0, to: min(1, p))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            if p > 1 {
-                Circle().trim(from: 0, to: min(1, p - 1))
-                    .stroke(color.opacity(0.55), style: StrokeStyle(lineWidth: lineWidth * 0.55, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-        }
-        .animation(.easeOut(duration: 0.6), value: value)
-    }
-}
-
-/// Ring mit zwei Segmenten: Grundumsatz (grau) + aktive Kalorien (Signalfarbe).
-struct CalorieRing: View {
-    let active: Double
-    let resting: Double
-    var lineWidth: CGFloat = 14
+    var lineWidth: CGFloat = 12
+    @ViewBuilder var content: Content
 
     var body: some View {
-        let total = max(active + resting, 1)
-        let restFrac = resting / total
+        let p = goal > 0 && value.isFinite ? min(1, max(0, value / goal)) : 0
         ZStack {
-            Circle().stroke(Color.primary.opacity(0.08), lineWidth: lineWidth)
-            Circle().trim(from: 0, to: restFrac)
-                .stroke(Color.primary.opacity(0.35), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Circle().trim(from: restFrac, to: 1)
+            Circle().stroke(Theme.track, lineWidth: lineWidth)
+            Circle().trim(from: 0, to: p)
                 .stroke(Theme.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Image(systemName: "flame.fill")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(Theme.accent)
+            content
         }
-        .animation(.easeOut(duration: 0.6), value: active)
+        .padding(lineWidth / 2)
+        .animation(.easeOut(duration: 0.5), value: value)
     }
 }
 
-/// Wochen-Leiste Mo–So: farbiger Punkt pro Training (Farbe des Plans), heute umrandet.
+/// Woche Mo–So: Buchstabe des Trainings, geplante Tage mit Rand, heute hervorgehoben.
 struct WeekStrip: View {
-    let days: [(date: Date, planIndices: [Int])]
-    /// Geplante Wochentage (1 = So … 7 = Sa) werden gestrichelt markiert.
-    var plannedWeekdays: [Int] = []
-
-    private static let letter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "de_CH")
-        f.dateFormat = "EEEEE"
-        return f
-    }()
+    let days: [AppStore.WeekDay]
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(days.enumerated()), id: \.offset) { _, day in
-                let isToday = Calendar.current.isDateInToday(day.date)
-                let trained = !day.planIndices.isEmpty
-                VStack(spacing: 6) {
-                    Text(Self.letter.string(from: day.date))
-                        .font(.app(12, .bold))
-                        .foregroundStyle(isToday ? .primary : .secondary)
-                    ZStack {
-                        Circle()
-                            .fill(trained ? PlanPalette.color(day.planIndices[0]) : Color.primary.opacity(0.07))
-                        if trained {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 13, weight: .black))
-                                .foregroundStyle(PlanPalette.onColor(day.planIndices[0]))
-                        } else {
-                            Text(Calendar.current.component(.day, from: day.date).description)
-                                .font(.app(13, .bold))
-                                .foregroundStyle(isToday ? .primary : .secondary)
-                        }
-                    }
-                    .frame(width: 36, height: 36)
-                    .overlay {
-                        let planned = !trained && plannedWeekdays.contains(Calendar.current.component(.weekday, from: day.date))
-                        if planned {
-                            Circle().stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
-                        }
-                    }
-                    .overlay(Circle().stroke(isToday ? Color.primary : .clear, lineWidth: 2).padding(-3))
-                }
-                .frame(maxWidth: .infinity)
-            }
+        HStack(spacing: 6) {
+            ForEach(days) { day in cell(day) }
         }
     }
-}
 
-/// Farbiger Streifen links an einer Karte (für Plan-Farben).
-struct ColorBar: View {
-    let color: Color
-    var body: some View {
-        RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 6)
+    private func cell(_ day: AppStore.WeekDay) -> some View {
+        let cal = Calendar.current
+        let today = cal.isDateInToday(day.date)
+        let weekday = Fmt.weekdayShort[cal.component(.weekday, from: day.date)]
+        let letter = day.letters.first
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return VStack(spacing: 6) {
+            Text(weekday).font(.app(13, today ? .bold : .medium)).foregroundStyle(today ? .primary : Theme.secondary)
+            ZStack {
+                shape.fill(letter != nil ? Theme.accent : (day.planned ? Theme.control : Color.clear))
+                if day.planned && letter == nil { shape.strokeBorder(today ? Theme.accentText : Theme.track, lineWidth: today ? 2 : 1) }
+                if let letter {
+                    Text(letter).font(.display(20)).foregroundStyle(Theme.onAccent)
+                } else {
+                    Text("\(cal.component(.day, from: day.date))").font(.app(15, day.planned ? .semibold : .regular)).monospacedDigit()
+                        .foregroundStyle(day.planned ? .primary : Theme.secondary)
+                }
+            }
+            .frame(height: 42)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(Fmt.weekdayLong[cal.component(.weekday, from: day.date)]), "
+                            + (letter.map { "Tag \($0) trainiert" } ?? (day.planned ? "Trainingstag" : "kein Training")))
     }
 }
 
+/// Link zu einem Erklärvideo.
+struct VideoLink: View {
+    let url: URL
+    let source: String?
 
-extension Optional where Wrapped == String {
-    var orEmpty: String { self ?? "" }
+    var body: some View {
+        Link(destination: url) {
+            Label(source.map { "Video von \($0)" } ?? "Video ansehen", systemImage: "play.rectangle.fill")
+        }
+        .buttonStyle(SecondaryButtonStyle())
+    }
+}
+
+// MARK: - Übungs-Info
+
+/// Ausführung, Muskeln, Notiz und Verlauf einer Übung.
+struct ExerciseInfoView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let exercise: Exercise
+
+    private var video: (url: URL, source: String?)? {
+        store.plans.lazy.flatMap(\.exercises)
+            .first { $0.exerciseId == exercise.id && $0.videoURL != nil }
+            .flatMap { pe in pe.videoURL.flatMap(URL.init(string:)).map { ($0, pe.videoSource) } }
+    }
+
+    private var searchURL: URL? {
+        var c = URLComponents(string: "https://www.youtube.com/results")
+        c?.queryItems = [URLQueryItem(name: "search_query", value: exercise.name + " Ausführung")]
+        return c?.url
+    }
+
+    var body: some View {
+        NavigationStack {
+            Page {
+                Text(exercise.name).font(.display(30)).fixedSize(horizontal: false, vertical: true)
+                Text("\(exercise.equipment.name) · \(exercise.mechanic.name)").font(.app(15)).foregroundStyle(Theme.secondary)
+                if ExerciseMedia.hasImages(exercise.id) {
+                    ExerciseAnimationView(exerciseId: exercise.id)
+                    if let note = ExerciseMedia.similarNote[exercise.id] {
+                        Text(note).font(.app(14)).foregroundStyle(Theme.secondary)
+                    }
+                }
+                if let video { VideoLink(url: video.url, source: video.source) }
+                if let searchURL {
+                    Link(destination: searchURL) { Label("Auf YouTube suchen", systemImage: "magnifyingglass") }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+                Card {
+                    CardTitle(text: "Muskeln")
+                    MuscleMapView(values: muscleValues, maxValue: 1, showLegend: false).frame(height: 250)
+                    ValueRow(label: "Hauptmuskeln", value: exercise.primary.map(\.name).joined(separator: ", "))
+                    if !exercise.secondary.isEmpty {
+                        ValueRow(label: "Hilft mit", value: exercise.secondary.map(\.name).joined(separator: ", "))
+                    }
+                }
+            }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+        }
+        .presentationDetents([.large])
+    }
+
+    private var muscleValues: [Muscle: Double] {
+        var values: [Muscle: Double] = [:]
+        for m in exercise.secondary { values[m] = 0.4 }
+        for m in exercise.primary { values[m] = 1 }
+        return values
+    }
+}
+
+/// Zahlenfeld. Nimmt Punkt und Komma an, egal welche Region das iPhone eingestellt hat.
+struct NumberField: View {
+    let label: String
+    var unit: String? = nil
+    var placeholder = "–"
+    @Binding var value: Double?
+    var decimals = true
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label).font(.app(16))
+            Spacer(minLength: 8)
+            TextField(placeholder, text: $text)
+                .keyboardType(decimals ? .decimalPad : .numberPad)
+                .multilineTextAlignment(.trailing)
+                .font(.display(22))
+                .focused($focused)
+                .accessibilityLabel(label)
+            if let unit { Text(unit).font(.app(15)).foregroundStyle(Theme.secondary) }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 50)
+        .control()
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .onAppear { text = value.map(Fmt.weight) ?? "" }
+        .onChange(of: value) { _, new in if !focused { text = new.map(Fmt.weight) ?? "" } }
+        .onChange(of: text) { _, new in
+            guard focused else { return }
+            if new.isEmpty { value = nil } else if let n = Double(new.replacingOccurrences(of: ",", with: ".")), n.isFinite, n >= 0 { value = n }
+        }
+        .onChange(of: focused) { _, on in if !on { text = value.map(Fmt.weight) ?? "" } }
+    }
 }

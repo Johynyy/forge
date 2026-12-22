@@ -1,321 +1,139 @@
 import SwiftUI
-import Charts
-import UniformTypeIdentifiers
 
+/// Profil: Körper oben, darunter die Einstellungen als eigene Seiten.
 struct ProfileView: View {
-    @EnvironmentObject var store: AppStore
-    @EnvironmentObject var health: HealthManager
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var health: HealthManager
+    @State private var path = NavigationPath()
     @State private var adding = false
-    @State private var showAllEntries = false
-    @State private var keyInput = ""
-    @AppStorage(AccentChoice.storageKey) private var accentChoice = AccentChoice.limette.rawValue
-    @State private var geminiStatus = ""
-    @State private var backupFile: URL?
-    @State private var importing = false
-    @State private var restoreMessage: String?
 
-    private var entries: [BodyEntry] { store.body.sorted { $0.date > $1.date } }
-    private var weightPoints: [BodyEntry] { store.body.filter { $0.weight != nil }.sorted { $0.date < $1.date } }
+    enum Dest: String, Hashable { case entries, scans, training, food, health, backup, app }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HeadlineText(text: "Profil", size: 36)
-                        .padding(.top, 8)
-
-                    // Körper
-                    Card {
-                        SectionTitle(text: "Körpergewicht")
-                        if let last = weightPoints.last?.weight {
-                            HStack(alignment: .firstTextBaseline) {
-                                BigNumber(value: Fmt.weight(last), unit: "kg", size: 40)
-                                Spacer()
-                                if let first = weightPoints.first?.weight, weightPoints.count >= 2 {
-                                    let diff = ((last - first) * 10).rounded() / 10
-                                    Text("\(diff >= 0 ? "+" : "")\(Fmt.weight(diff)) kg seit Start")
-                                        .font(.app(13, .bold))
-                                        .padding(.horizontal, 10).padding(.vertical, 5)
-                                        .foregroundStyle(diff >= 0 ? Theme.onAccent : .white)
-                                        .background(diff >= 0 ? Theme.accent : Theme.danger.opacity(0.85), in: Capsule())
-                                }
-                            }
-                        } else {
-                            Text("Trag dein Gewicht ein. Als Hardgainer ist das deine wichtigste Zahl: Steigt sie nicht, isst du zu wenig.")
-                                .font(.app(14)).foregroundStyle(.secondary)
-                        }
-                        if weightPoints.count >= 2 {
-                            let ws = weightPoints.compactMap(\.weight)
-                            let lo = ((ws.min() ?? 0) - 1).rounded(.down)
-                            let hi = ((ws.max() ?? 1) + 1).rounded(.up)
-                            Chart(weightPoints) { e in
-                                AreaMark(x: .value("Datum", e.date), yStart: .value("kg", lo), yEnd: .value("kg", e.weight ?? lo))
-                                    .interpolationMethod(.monotone)
-                                    .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.35), Theme.accent.opacity(0)], startPoint: .top, endPoint: .bottom))
-                                LineMark(x: .value("Datum", e.date), y: .value("kg", e.weight ?? 0))
-                                    .interpolationMethod(.monotone)
-                                    .foregroundStyle(Theme.accent)
-                                    .lineStyle(StrokeStyle(lineWidth: 3))
-                            }
-                            .chartYScale(domain: lo...hi)
-                            .frame(height: 160)
-                        }
-                        Button { adding = true } label: { Label("Gewicht & Masse eintragen", systemImage: "plus") }
-                            .buttonStyle(AccentButtonStyle())
-                    }
-
-                    if !entries.isEmpty {
-                        Card {
-                            SectionTitle(text: "Einträge", trailing: "lange drücken zum Löschen")
-                            ForEach(entries.prefix(showAllEntries ? 100 : 5)) { e in
-                                HStack {
-                                    Text(Fmt.dayFormatter.string(from: e.date)).font(.app(15))
-                                    Spacer()
-                                    Text([e.weight.map { "\(Fmt.weight($0)) kg" },
-                                          e.arm.map { "Arm \(Fmt.weight($0))" },
-                                          e.waist.map { "Bauch \(Fmt.weight($0))" }].compactMap { $0 }.joined(separator: " · "))
-                                        .font(.app(15, .bold))
-                                }
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
-                                .contextMenu {
-                                    Button(role: .destructive) { store.body.removeAll { $0.id == e.id } } label: { Label("Löschen", systemImage: "trash") }
-                                }
-                            }
-                            if entries.count > 5 {
-                                Button(showAllEntries ? "Weniger anzeigen" : "Alle \(entries.count) anzeigen") { showAllEntries.toggle() }
-                                    .font(.app(14, .bold))
-                            }
-                        }
-                    }
-
-                    // Einstellungen
-                    Card {
-                        SectionTitle(text: "Einstellungen")
-                        HStack {
-                            Text("Standard-Pause").font(.app(16))
-                            Spacer()
-                            Text(Fmt.duration(TimeInterval(store.settings.defaultRest))).font(.app(16, .bold)).monospacedDigit()
-                            Stepper("", value: $store.settings.defaultRest, in: 30...600, step: 15).labelsHidden()
-                        }
-                        Divider()
-                        HStack {
-                            Text("Grösse (cm)").font(.app(16))
-                            Spacer()
-                            TextField("z. B. 180", value: $store.settings.heightCm, format: .number)
-                                .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 100)
-                                .font(.app(16, .bold))
-                        }
-                        Divider()
-                        HStack {
-                            Text("Geburtsjahr").font(.app(16))
-                            Spacer()
-                            TextField("z. B. 2005", value: $store.settings.birthYear, format: .number.grouping(.never))
-                                .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 100)
-                                .font(.app(16, .bold))
-                        }
-                        Divider()
-                        Button {
-                            health.requestAccess()
-                            if let url = URL(string: "x-apple-health://") { UIApplication.shared.open(url) }
-                        } label: {
-                            HStack {
-                                Image(systemName: "heart.fill").foregroundStyle(Theme.heart)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Apple Health").font(.app(16))
-                                    Text(health.totalToday > 0 ? "Verbunden ✓ · heute \(Fmt.number(health.totalToday)) kcal gelesen"
-                                                               : "Noch keine Daten · antippen zum Prüfen")
-                                        .font(.app(12)).foregroundStyle(health.totalToday > 0 ? Theme.accent : .secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        Toggle("Trainings in Apple Health speichern", isOn: $store.settings.saveToHealth)
-                            .font(.app(15)).tint(Theme.accent)
-                        Text("Erscheint als „Krafttraining“ in Health und in der Fitness-App. Nimmst du gleichzeitig mit der Training-App auf der Uhr auf, hier ausschalten, sonst ist es doppelt.")
-                            .font(.app(12)).foregroundStyle(.secondary)
-                        Text("Erlaubnisse ändern: In der Health-App oben rechts auf dein Profilbild → Apps → FORGE.")
-                            .font(.app(12)).foregroundStyle(.secondary)
-                        Text("Grösse und Geburtsjahr nutzt die Ernährung, falls Apple Health noch nicht genug Daten hat.")
-                            .font(.app(12)).foregroundStyle(.secondary)
-                    }
-
-                    // Körper-Check
-                    NavigationLink { BodyScanListView() } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: "figure.arms.open")
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 46, height: 46)
-                                .background(Theme.fat, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Körper-Check").font(.app(17, .bold))
-                                Text(store.bodyScans.isEmpty ? "Alle 2 Monate: Fotos und Vorher/Nachher"
-                                     : "\(store.bodyScans.count) Check\(store.bodyScans.count == 1 ? "" : "s") · Vorher/Nachher")
-                                    .font(.app(13)).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                        }
-                        .padding(16)
-                        .cardStyle()
-                    }
-                    .buttonStyle(.plain)
-
-                    // Ernährung
-                    Card {
-                        SectionTitle(text: "Ernährung")
-                        Picker("Formel (falls Apple Health fehlt)", selection: $store.settings.sex) {
-                            Text("Mann").tag("m")
-                            Text("Frau").tag("w")
-                        }
-                        .font(.app(15))
-                        Stepper("Wasserziel: \(String(format: "%.1f", Double(store.settings.waterGoal) / 1000)) L",
-                                value: $store.settings.waterGoal, in: 1000...5000, step: 250)
-                            .font(.app(15))
-                    }
-
-                    // Erinnerungen
-                    Card {
-                        SectionTitle(text: "Erinnerungen")
-                        Toggle("Wochenbericht am Sonntag (18:00)", isOn: $store.settings.weeklyReport).font(.app(15)).tint(Theme.accent)
-                        Toggle("Abends ans Essen erinnern (20:00)", isOn: $store.settings.mealReminder).font(.app(15)).tint(Theme.accent)
-                    }
-
-                    TrainingDaysCard()
-
-                    // App
-                    Card {
-                        SectionTitle(text: "App")
-                        if let exp = AppExpiry.expirationDate {
-                            let days = AppExpiry.daysLeft ?? 0
-                            HStack(alignment: .firstTextBaseline) {
-                                BigNumber(value: "\(max(days, 0))", unit: days == 1 ? "Tag gültig" : "Tage gültig", size: 30)
-                                Spacer()
-                                Text(exp.formatted(date: .abbreviated, time: .shortened)).font(.app(13)).foregroundStyle(.secondary)
-                            }
-                            ProgressView(value: Double(max(0, min(7, days))), total: 7).tint(days <= 1 ? Theme.danger : Theme.accent)
-                            Text("Erneuern: Mac öffnen → iPhone verbinden → in Xcode ▶︎ drücken. Deine Daten bleiben erhalten.")
-                                .font(.app(13)).foregroundStyle(.secondary)
-                        } else {
-                            Text("Ablaufdatum nicht lesbar (z. B. im Simulator).").font(.app(13)).foregroundStyle(.secondary)
-                        }
-                        if let team = AppExpiry.teamID {
-                            HStack {
-                                Text("Team-ID").font(.app(14))
-                                Spacer()
-                                Text(team).font(.system(size: 14, weight: .bold, design: .monospaced))
-                                Button { UIPasteboard.general.string = team } label: { Image(systemName: "doc.on.doc") }
-                                    .buttonStyle(.plain)
-                            }
-                            Text("Für Updates ohne Konflikte: Diese ID an Claude schicken (sie ist nicht geheim).")
-                                .font(.app(11)).foregroundStyle(.secondary)
-                        }
-                        Divider()
-                        backupSection
-                        Divider()
-                        HStack {
-                            infoStat("\(store.logs.count)", "Trainings")
-                            infoStat("\(store.plans.count)", "Pläne")
-                            infoStat("\(store.allExercises.count)", "Übungen")
-                        }
-                    }
+        NavigationStack(path: $path) {
+            Page(title: "Profil") {
+                weightCard
+                Card(padding: 8, spacing: 0) {
+                    link(.scans, "figure.arms.open", "Körper-Check",
+                         store.bodyScans.isEmpty ? "Fotos und Vorher/Nachher" : "\(store.bodyScans.count) gespeichert")
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 24)
+                SectionTitle(text: "Einstellungen")
+                Card(padding: 8, spacing: 0) {
+                    link(.training, "calendar", "Training", trainingSummary)
+                    link(.food, "fork.knife", "Ernährung und Körperdaten", "Ziel +\(store.settings.surplus) kcal")
+                    link(.health, "heart.fill", "Apple Health", health.totalToday > 0 ? "Verbunden" : "Noch keine Daten")
+                    link(.backup, "externaldrive.fill", "Datensicherung", "\(store.logs.count) Trainings gesichert")
+                    link(.app, "app.badge", "App erneuern", AppExpiry.daysLeft.map { "Noch \(max($0, 0)) Tag\($0 == 1 ? "" : "e") gültig" } ?? "Gültigkeit unbekannt")
+                }
+                HStack {
+                    Stat(value: "\(store.logs.count)", label: "Trainings")
+                    Stat(value: "\(store.plans.count)", label: "Pläne")
+                    Stat(value: "\(store.allExercises.count)", label: "Übungen")
+                }
+                .padding(.horizontal, 16).padding(.top, 8)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .screenBackground()
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-                switch result {
-                case .success(let file):
-                    do {
-                        let n = try store.restoreBackup(from: file)
-                        restoreMessage = "Backup geladen: \(n) Trainings."
-                    } catch {
-                        restoreMessage = "Diese Datei ist kein lesbares FORGE-Backup. Es wurde nichts geändert."
-                    }
-                case .failure:
-                    restoreMessage = "Datei konnte nicht geöffnet werden."
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Dest.self) { dest in
+                switch dest {
+                case .entries: BodyEntriesView()
+                case .scans: BodyScanListView()
+                case .training: TrainingSettingsView()
+                case .food: FoodSettingsView()
+                case .health: HealthSettingsView()
+                case .backup: BackupView()
+                case .app: AppInfoView()
                 }
             }
-            .alert("Backup", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(restoreMessage ?? "") }
-            .onAppear { refreshStatus() }
             .sheet(isPresented: $adding) { BodyEntryView { store.body.append($0) } }
-        }
-    }
-
-    private func refreshStatus() {
-        geminiStatus = AIService.hasKey(store.settings) ? "eingetragen" : "fehlt"
-    }
-
-    private func saveAndTestKey() {
-        let input = keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        let claude = store.settings.aiProvider == "claude"
-        let model = store.settings.claudeModel
-        if !input.isEmpty {
-            if claude { ClaudeClient.shared.apiKey = input } else { GeminiClient.shared.apiKey = input }
-            keyInput = ""
-        }
-        geminiStatus = "teste …"
-        Task {
-            do {
-                let tested: String
-                if claude { tested = try await ClaudeClient.shared.test(model: model) } else { tested = try await GeminiClient.shared.test() }
-                await MainActor.run { geminiStatus = "✓ \(tested)" }
-            } catch {
-                await MainActor.run { geminiStatus = (error as? GeminiError).map { e -> String in
-                    if case .invalidKey = e { return "ungültig" }
-                    if case .network = e { return "keine Verbindung" }
-                    return "Fehler"
-                } ?? "Fehler" }
+            .onAppear {
+                if DemoData.isEnabled, path.isEmpty, let d = UserDefaults.standard.string(forKey: "demoProfile").flatMap(Dest.init(rawValue:)) {
+                    path.append(d)
+                }
+                if DemoData.wants("demoBodyEntry") { adding = true }
             }
         }
     }
 
-    private func infoStat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.app(20, .heavy, italic: true))
-            Text(label).font(.app(12)).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private var trainingSummary: String {
+        let days = Fmt.weekOrder.filter { store.settings.trainingDays.contains($0) }.map { Fmt.weekdayShort[$0] }
+        return days.isEmpty ? "Keine Tage gewählt" : days.joined(separator: ", ")
     }
 
-    // MARK: Sicherung
-
-    @ViewBuilder private var backupSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Deine Daten").font(.app(16, .bold))
-            Text("Alles bleibt auf deinem iPhone gespeichert, auch beim Erneuern alle 7 Tage. Weg sind die Daten nur, wenn du die App löschst. Darum ab und zu ein Backup in iCloud Drive sichern.")
-                .font(.app(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let file = backupFile {
-                ShareLink(item: file) {
-                    Label("Backup teilen / sichern", systemImage: "square.and.arrow.up")
+    private var weightCard: some View {
+        let points = store.body.filter { $0.weight != nil }.sorted { $0.date < $1.date }
+        return Card(spacing: 14) {
+            if let last = points.last?.weight {
+                Button { path.append(Dest.entries) } label: {
+                    VStack(alignment: .leading, spacing: 14) {
+                        CardTitle(text: "Körpergewicht", trailing: "Alle Einträge", chevron: true)
+                        Stat(value: Fmt.weight(last), unit: "kg",
+                             label: points.count > 1 ? "\(Fmt.signed(last - (points.first?.weight ?? last))) kg seit dem ersten Eintrag" : "zuletzt eingetragen",
+                             size: 44)
+                        if points.count > 1 { WeightChart(points: points).frame(height: 150) }
+                    }
                 }
-                .buttonStyle(AccentButtonStyle())
-                Text("Tipp: „In Dateien sichern“ → iCloud Drive wählen.").font(.app(12)).foregroundStyle(.secondary)
+                .buttonStyle(RowButtonStyle())
             } else {
-                Button { backupFile = store.makeBackupFile() } label: {
-                    Label("Backup erstellen", systemImage: "externaldrive.fill.badge.plus")
-                }
-                .buttonStyle(AccentButtonStyle())
+                CardTitle(text: "Körpergewicht")
+                Text("Trag dein Gewicht 1 bis 2 Mal pro Woche ein. Dann siehst du, ob du genug isst, um Muskeln aufzubauen.")
+                    .font(.app(15)).foregroundStyle(Theme.secondary)
             }
-            Button { importing = true } label: { Label("Backup laden", systemImage: "square.and.arrow.down") }
-                .buttonStyle(OutlineButtonStyle())
-            Text(AppStore.lastBackupExport.map { "Letztes Backup: \($0.formatted(date: .abbreviated, time: .omitted))" }
-                 ?? "Noch kein Backup erstellt. Fotos sind im Backup nicht enthalten.")
-                .font(.app(12)).foregroundStyle(.secondary)
+            Button { adding = true } label: { Label("Gewicht eintragen", systemImage: "plus") }.buttonStyle(PrimaryButtonStyle(height: 52))
         }
+    }
+
+    private func link(_ dest: Dest, _ icon: String, _ title: String, _ detail: String) -> some View {
+        NavigationLink(value: dest) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.accentText)
+                    .frame(width: 28).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.app(16, .medium))
+                    Text(detail).font(.app(14)).foregroundStyle(Theme.secondary)
+                }
+                Spacer(minLength: 8)
+                Chevron()
+            }
+            .padding(.horizontal, 8).frame(minHeight: 60)
+        }
+        .buttonStyle(RowButtonStyle())
+    }
+}
+
+// MARK: - Körperwerte
+
+private struct BodyEntriesView: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(store.body.sorted { $0.date > $1.date }) { e in
+                    HStack {
+                        Text(Fmt.dayFormatter.string(from: e.date)).font(.app(15)).foregroundStyle(Theme.secondary)
+                        Spacer()
+                        Text([e.weight.map { "\(Fmt.weight($0)) kg" }, e.arm.map { "Arm \(Fmt.weight($0))" },
+                              e.waist.map { "Bauch \(Fmt.weight($0))" }].compactMap { $0 }.joined(separator: " · "))
+                            .font(.app(15, .semibold)).monospacedDigit()
+                    }
+                    .listRowBackground(Theme.surface)
+                    .swipeActions {
+                        Button("Löschen", role: .destructive) { store.body.removeAll { $0.id == e.id } }
+                    }
+                }
+            } footer: {
+                Text("Nach links wischen zum Löschen.")
+            }
+        }
+        .screenBackground()
+        .navigationTitle("Einträge")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 struct BodyEntryView: View {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var store: AppStore
+    @EnvironmentObject private var store: AppStore
     var onSave: (BodyEntry) -> Void
     @State private var date = Date()
     @State private var weight: Double?
@@ -324,39 +142,28 @@ struct BodyEntryView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                DatePicker("Datum", selection: $date, displayedComponents: .date)
-                field("Gewicht (kg)", $weight)
-                field("Armumfang (cm)", $arm)
-                field("Bauchumfang (cm)", $waist)
-                Section {
-                    Text("Tipp: Immer morgens nach dem Aufstehen wiegen, dann sind die Werte vergleichbar.")
-                        .font(.app(13)).foregroundStyle(.secondary)
+            Page {
+                HStack {
+                    Text("Datum").font(.app(16))
+                    Spacer()
+                    DatePicker("Datum", selection: $date, in: ...Date(), displayedComponents: .date).labelsHidden()
                 }
+                .padding(.horizontal, 14).frame(minHeight: 50).control()
+                NumberField(label: "Gewicht", unit: "kg", value: $weight)
+                NumberField(label: "Armumfang", unit: "cm", value: $arm)
+                NumberField(label: "Bauchumfang", unit: "cm", value: $waist)
+                Text("Wiege dich am besten morgens nach dem Aufstehen. Dann sind die Werte vergleichbar.")
+                    .font(.app(14)).foregroundStyle(Theme.secondary).padding(.top, 4)
+                Button("Sichern") { onSave(BodyEntry(date: date, weight: weight, arm: arm, waist: waist)); dismiss() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(weight == nil && arm == nil && waist == nil)
+                    .padding(.top, 8)
             }
-            .font(.app(16))
             .navigationTitle("Eintragen")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Sichern") {
-                        onSave(BodyEntry(date: date, weight: weight, arm: arm, waist: waist)); dismiss()
-                    }
-                    .disabled(weight == nil && arm == nil && waist == nil)
-                }
-            }
-            .onAppear { weight = store.latestWeight }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
+            .onAppear { if weight == nil { weight = store.latestWeight } }
         }
+        .presentationDetents([.medium, .large])
     }
-
-    private func field(_ label: String, _ value: Binding<Double?>) -> some View {
-        HStack {
-            Text(label)
-            Spacer()
-            TextField("–", value: value, format: .number)
-                .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
-        }
-    }
-
 }

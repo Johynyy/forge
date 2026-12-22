@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// Kurze, ehrliche Ernährungstipps für Muskelaufbau. Ein Tipp pro Tag plus Tipps, die gerade passen.
 enum NutritionTips {
@@ -42,7 +42,7 @@ enum NutritionTips {
         var tips: [Tip] = []
         if trainedToday {
             tips.append(Tip(icon: "figure.strengthtraining.traditional",
-                            text: "Heute trainiert 💪 Iss in den nächsten Stunden etwas mit Eiweiss, z. B. Quark, Poulet, Eier oder einen Proteinshake."))
+                            text: "Heute trainiert. Iss in den nächsten Stunden etwas mit Eiweiss, z. B. Quark, Poulet, Eier oder einen Proteinshake."))
         }
         let proteinLeft = goals.protein - eaten.protein
         if hour >= 16 && proteinLeft > goals.protein * 0.35 {
@@ -58,45 +58,5 @@ enum NutritionTips {
             tips.append(Tip(icon: "drop.fill", text: "Erst \(waterMl) ml getrunken. Stell dir jetzt eine Flasche Wasser hin."))
         }
         return tips
-    }
-}
-
-/// Karte mit dem Tipp des Tages und passenden Hinweisen.
-struct NutritionTipCard: View {
-    let situational: [NutritionTips.Tip]
-    @State private var offset = 0
-
-    var body: some View {
-        let tip = NutritionTips.tipOfDay(offset: offset)
-        VStack(alignment: .leading, spacing: 12) {
-            if !situational.isEmpty {
-                Text("JETZT SINNVOLL").font(.app(12, .bold)).tracking(1.2).foregroundStyle(Theme.accent)
-                ForEach(situational, id: \.self) { t in row(t) }
-                Divider()
-            }
-            HStack {
-                Text("TIPP DES TAGES").font(.app(12, .bold)).tracking(1.2).foregroundStyle(.secondary)
-                Spacer()
-                Button { withAnimation { offset += 1 } } label: {
-                    Label("Nächster", systemImage: "arrow.right").font(.app(12, .bold))
-                }
-                .foregroundStyle(.secondary)
-            }
-            row(tip).id(offset).transition(.opacity)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
-    }
-
-    private func row(_ t: NutritionTips.Tip) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: t.icon)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 32, height: 32)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            Text(t.text).font(.app(14)).fixedSize(horizontal: false, vertical: true)
-        }
     }
 }

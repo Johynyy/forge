@@ -62,11 +62,13 @@ jobs:
 
   screenshots:
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Neuestes Xcode wählen
         run: |
@@ -74,15 +76,17 @@ jobs:
           sudo xcode-select -s "$X"
           xcodebuild -version
 
-      - name: iPhone-Simulator wählen
+      - name: Simulator anlegen (iPhone 11 wie das echte Gerät)
         run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
           import json, sys
-          d = json.load(sys.stdin)["devices"]
-          c = [(k, x) for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
-          c.sort(key=lambda t: (t[0], "Pro" in t[1]["name"]))
-          print(c[-1][1]["udid"]); print(c[-1][0], c[-1][1]["name"], file=sys.stderr)')
+          r = [x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and "iOS" in x["name"]]
+          r.sort(key=lambda x: [int(n) for n in x["version"].split(".")])
+          print(r[-1]["identifier"])')
+          UDID=$(xcrun simctl create "Forge 11" "iPhone 11" "$RUNTIME" || xcrun simctl create "Forge" "iPhone 17" "$RUNTIME")
+          echo "$RUNTIME $UDID"
           echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
 
       - name: Für Simulator bauen
         run: |
@@ -91,61 +95,14 @@ jobs:
             -configuration Debug -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" || true
           test -d dd/Build/Products/Debug-iphonesimulator/Forge.app
 
-      - name: Screenshots machen (hell + dunkel, alle Tabs)
+      - name: Logik prüfen (Umstellung mit echten Daten der alten Version, Reihenfolge, Steigerung, Backup)
         run: |
-          xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
-          xcrun simctl install "$UDID" dd/Build/Products/Debug-iphonesimulator/Forge.app
-          BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" dd/Build/Products/Debug-iphonesimulator/Forge.app/Info.plist)
-          mkdir -p shots
-          for mode in dark light; do
-            xcrun simctl ui "$UDID" appearance $mode
-            sleep 3
-            for t in 0 1 2 3 4; do
-              for attempt in 1 2 3; do
-                xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-                sleep 3
-                xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab $t
-                sleep 12
-                if xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:$BID"; then
-                  xcrun simctl io "$UDID" screenshot "shots/$mode-tab$t.png"
-                  echo "OK $mode tab$t (Versuch $attempt)"
-                  break
-                fi
-                echo "App lief nicht: $mode tab$t, Versuch $attempt"
-              done
-            done
-          done
-          # Training (Fokus-Ansicht) und Pause
-          for extra in workout rest muscles report superset; do
-            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-            sleep 3
-            case "$extra" in
-              workout) xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoWorkout YES ;;
-              rest)    xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoWorkout YES -demoRest YES ;;
-              muscles) xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 3 -statsSegment 2 ;;
-              report)  xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoReport YES ;;
-              superset) xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoWorkout YES -demoSuperset YES ;;
-            esac
-            sleep 14
-            xcrun simctl io "$UDID" screenshot "shots/light-$extra.png"
-          done
-          # Essen per Link (wie von Claude): App starten, dann forge://essen öffnen
-          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" dd/Build/Products/Debug-iphonesimulator/Forge.app/Info.plist
-          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          sleep 3
-          xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0
-          sleep 10
-          xcrun simctl openurl "$UDID" "forge://essen?titel=Pasta%20Bolognese&mahlzeit=abend&sicher=mittel&info=Gesch%C3%A4tzt%20aus%20Foto&item=Spaghetti;440;15;86;3;150&item=Bolognese-Sauce;260;16;9;18;180&item=Parmesan;40;4;0;3;10"
-          sleep 6
-          xcrun simctl io "$UDID" screenshot "shots/light-foodlink.png"
-          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          sleep 3
-          xcrun simctl launch "$UDID" "$BID" -demoData YES -startTab 0 -demoFoodLink "Hier dein Link: forge://essen?titel=Pasta%20Bolognese&mahlzeit=abend&sicher=mittel&info=Gesch%C3%A4tzt%20aus%20Foto&item=Spaghetti;440;15;86;3;150&item=Bolognese-Sauce;260;16;9;18;180&item=Parmesan;40;4;0;3;10"
-          sleep 14
-          xcrun simctl io "$UDID" screenshot "shots/light-foodimport.png"
-          ls -la shots
+          Tests/run.sh "$UDID" 4ae1f3a
+
+      - name: Screenshots von jedem Bildschirm
+        if: always()
+        run: scripts/screenshots.sh "$UDID" dd/Build/Products/Debug-iphonesimulator/Forge.app shots
 
       - name: Absturzprotokolle ausgeben
         if: always()
@@ -176,6 +133,7 @@ jobs:
           done
 
       - name: Screenshots in Zweig ci-screenshots ablegen
+        if: always()
         run: |
           cd shots
           git init -q -b ci-screenshots

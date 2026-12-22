@@ -14,23 +14,25 @@ enum Progression {
     }
 
     /// Doppelte Progression:
-    /// 1. Gleiches Gewicht, bis in allen Arbeitssätzen das obere Ende des Wdh-Bereichs erreicht ist.
-    /// 2. Dann Gewicht um den Gewichtssprung erhöhen und wieder unten im Wdh-Bereich starten.
-    /// `feeling` = Rückmeldung nach dem letzten Training mit dieser Übung:
-    /// "leicht" → schon steigern, wenn alle Sätze im Wdh-Bereich waren; "schwer" → Gewicht halten.
-    static func suggest(planExercise pe: PlanExercise, exercise: Exercise?, lastSets: [LoggedSet]?, feeling: String? = nil) -> SetSuggestion? {
-        guard let last = lastSets else { return nil }
-        let work = last.filter { $0.completed && $0.type == .normal }
-        guard let top = work.map(\.weight).max() else { return nil }
-        let atTop = work.filter { $0.weight == top }
+    /// 1. Gleiches Gewicht, bis in ALLEN Arbeitssätzen die obere Wiederholungszahl geschafft ist.
+    /// 2. Dann beim nächsten Mal mehr Gewicht und wieder unten im Bereich starten. Das gilt immer,
+    ///    auch wenn sich das Training schwer angefühlt hat.
+    /// Zusätzlich: War das letzte Training „zu leicht“, reicht es, wenn alle Sätze im Bereich waren.
+    static func suggest(planExercise pe: PlanExercise, exercise: Exercise?, last: LoggedExercise?, feeling: String? = nil) -> SetSuggestion? {
+        guard let last else { return nil }
+        let work = last.sets.filter { $0.completed && $0.type == .normal }
+        guard let top = work.map(\.weight).max(), let lowest = work.map(\.weight).min(),
+              let worst = work.map(\.reps).min() else { return nil }
         let inc = pe.increment ?? exercise?.equipment.defaultIncrement ?? 2.5
-        let reachedTop = atTop.count >= pe.sets && atTop.allSatisfy({ $0.reps >= pe.repMax })
-        let easyEnough = feeling == "leicht" && atTop.count >= pe.sets && atTop.allSatisfy({ $0.reps >= pe.repMin })
-        if feeling != "schwer" && (reachedTop || easyEnough) {
-            return SetSuggestion(weight: top + inc, reps: pe.repMin, increased: true)
+        // Dieselbe Übung kann an einem anderen Tag weniger Sätze haben: es zählt, was damals geplant war.
+        // Ältere Trainings haben den Wert nicht, dort genügen 3 Sätze.
+        let allDone = work.count >= (last.plannedSets ?? min(pe.sets, 3))
+        if allDone && (worst >= pe.repMax || (feeling == "leicht" && worst >= pe.repMin)) {
+            // Bei verschiedenen Gewichten zählt das leichteste, damit der Sprung nie zu gross wird.
+            return SetSuggestion(weight: max(top, lowest + inc), reps: pe.repMin, increased: true)
         }
-        let minReps = atTop.map(\.reps).min() ?? pe.repMin
-        return SetSuggestion(weight: top, reps: min(pe.repMax, max(pe.repMin, minReps + 1)), increased: false)
+        let minAtTop = work.filter { $0.weight == top }.map(\.reps).min() ?? pe.repMin
+        return SetSuggestion(weight: top, reps: min(pe.repMax, max(pe.repMin, minAtTop + 1)), increased: false)
     }
 
     /// Aufwärmsätze aus dem Arbeitsgewicht ableiten (gerundet auf den Gewichtssprung).
@@ -64,18 +66,18 @@ enum Progression {
     /// Leichte Tage und lockere Wochen zählen nicht für die Steigerung.
     static func isReduced(_ log: WorkoutLog) -> Bool { log.readiness == "leicht" || log.readiness == "deload" }
 
-    /// Letzte Sätze je Übung aus dem Verlauf (neuester zuerst).
+    /// Letztes Training je Übung aus dem Verlauf.
     /// Trainings an leichten Tagen / in der lockeren Woche werden übersprungen, sonst würde das reduzierte
     /// Gewicht als neues Ausgangsgewicht gelten. Gibt es nur solche, werden sie trotzdem genommen.
-    static func lastSetsByExercise(_ logs: [WorkoutLog]) -> [String: [LoggedSet]] {
-        var result: [String: [LoggedSet]] = [:]
-        var fallback: [String: [LoggedSet]] = [:]
+    static func lastByExercise(_ logs: [WorkoutLog]) -> [String: LoggedExercise] {
+        var result: [String: LoggedExercise] = [:]
+        var fallback: [String: LoggedExercise] = [:]
         for log in logs.sorted(by: { $0.start > $1.start }) {
             for ex in log.exercises where !ex.workSets.isEmpty {
                 if isReduced(log) {
-                    if fallback[ex.exerciseId] == nil { fallback[ex.exerciseId] = ex.sets }
+                    if fallback[ex.exerciseId] == nil { fallback[ex.exerciseId] = ex }
                 } else if result[ex.exerciseId] == nil {
-                    result[ex.exerciseId] = ex.sets
+                    result[ex.exerciseId] = ex
                 }
             }
         }

@@ -17,7 +17,13 @@ struct WidgetSnapshot: Codable {
     var deload: Bool
     var updated: Date
 
-    static let example = WidgetSnapshot(nextPlan: "Ganzkörper B", planIndex: 1, exercises: 8, sets: 23,
+    /// „B“ aus „Tag B“, sonst der erste Buchstabe.
+    var letter: String {
+        let last = nextPlan.split(separator: " ").last.map(String.init) ?? nextPlan
+        return String((last.count == 1 ? last : nextPlan).prefix(1)).uppercased()
+    }
+
+    static let example = WidgetSnapshot(nextPlan: "Tag B", planIndex: 1, exercises: 7, sets: 20,
                                         trainingDates: [Date().addingTimeInterval(-86400 * 2)],
                                         plannedWeekdays: [2, 4, 6], streakWeeks: 8, deload: false, updated: Date())
 }

@@ -19,13 +19,13 @@ struct LauncherProvider: TimelineProvider {
 struct LauncherView: View {
     @Environment(\.widgetFamily) private var family
     let entry: LauncherEntry
-    private let lime = Color(red: 0.80, green: 1.0, blue: 0.16)
+    private let lime = Color(red: 0.78, green: 0.98, blue: 0.20)
 
     var body: some View {
         switch family {
         case .accessoryRectangular:
             HStack(spacing: 8) {
-                logo.font(.system(size: 30, weight: .heavy).italic())
+                logo.font(.system(size: 30, weight: .black).width(.condensed))
                 VStack(alignment: .leading, spacing: 0) {
                     Text("FORGE").font(.headline).widgetAccentable()
                     Text("Training starten").font(.caption2).foregroundStyle(.secondary)
@@ -42,7 +42,7 @@ struct LauncherView: View {
         default:
             ZStack {
                 AccessoryWidgetBackground()
-                logo.font(.system(size: 24, weight: .heavy).italic())
+                logo.font(.system(size: 24, weight: .black).width(.condensed))
             }
         }
     }

@@ -12,59 +12,53 @@ struct ForgeWidgetsBundle: WidgetBundle {
 
 /// Pause auf dem Sperrbildschirm: Countdown, Fortschrittsbalken, nächste Übung.
 struct RestLiveActivityWidget: Widget {
-    private let lime = Color(red: 0.80, green: 1.0, blue: 0.16)
-
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestActivityAttributes.self) { context in
             let s = context.state
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(context.isStale ? "PAUSE VORBEI" : "PAUSE")
-                            .font(.system(size: 12, weight: .heavy)).tracking(1.5)
-                            .foregroundStyle(lime)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(context.isStale ? "Pause vorbei" : "Pause").font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.7))
                         if context.isStale {
-                            Text("Los geht's!").font(.system(size: 34, weight: .heavy).italic())
+                            Text("Weiter").font(.system(size: 44, weight: .heavy).width(.condensed)).foregroundStyle(WColors.lime)
                         } else {
                             Text(timerInterval: s.startDate...s.endDate, countsDown: true)
-                                .font(.system(size: 40, weight: .heavy).italic())
-                                .monospacedDigit()
+                                .font(.system(size: 48, weight: .heavy).width(.condensed)).monospacedDigit()
                         }
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("ALS NÄCHSTES").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.6))
-                        Text(s.nextExercise).font(.system(size: 15, weight: .bold)).lineLimit(1)
-                        Text(s.nextSet).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
+                        Text("Als Nächstes").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
+                        Text(s.nextExercise).font(.system(size: 16, weight: .semibold)).lineLimit(2).multilineTextAlignment(.trailing)
+                        Text(s.nextSet).font(.system(size: 22, weight: .heavy).width(.condensed)).foregroundStyle(WColors.lime)
                     }
                 }
                 ProgressView(timerInterval: s.startDate...s.endDate, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
-                    .tint(lime)
+                    .tint(WColors.lime)
             }
             .foregroundStyle(.white)
             .padding(16)
-            .activityBackgroundTint(Color.black.opacity(0.85))
-            .activitySystemActionForegroundColor(lime)
+            .activityBackgroundTint(Color(red: 0.035, green: 0.043, blue: 0.035).opacity(0.92))
+            .activitySystemActionForegroundColor(WColors.lime)
         } dynamicIsland: { context in
             let s = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text("PAUSE").font(.system(size: 12, weight: .heavy)).foregroundStyle(lime)
+                    Text("Pause").font(.system(size: 15, weight: .semibold)).foregroundStyle(WColors.lime)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(timerInterval: s.startDate...s.endDate, countsDown: true)
-                        .font(.system(size: 22, weight: .heavy)).monospacedDigit()
+                        .font(.system(size: 24, weight: .heavy).width(.condensed)).monospacedDigit()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text("Als Nächstes: \(s.nextExercise) · \(s.nextSet)").font(.system(size: 13)).lineLimit(1)
+                    Text("Als Nächstes: \(s.nextExercise), \(s.nextSet)").font(.system(size: 14)).lineLimit(1)
                 }
             } compactLeading: {
-                Image(systemName: "timer").foregroundStyle(lime)
+                Image(systemName: "timer").foregroundStyle(WColors.lime)
             } compactTrailing: {
-                Text(timerInterval: s.startDate...s.endDate, countsDown: true)
-                    .monospacedDigit().frame(width: 44)
+                Text(timerInterval: s.startDate...s.endDate, countsDown: true).monospacedDigit().frame(width: 44)
             } minimal: {
-                Image(systemName: "timer").foregroundStyle(lime)
+                Image(systemName: "timer").foregroundStyle(WColors.lime)
             }
         }
     }

@@ -1,438 +1,191 @@
 import SwiftUI
 
 struct PlansView: View {
-    @EnvironmentObject var store: AppStore
+    @EnvironmentObject private var store: AppStore
     @State private var editing: WorkoutPlan?
     @State private var showLibrary = false
     @State private var deleting: WorkoutPlan?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HeadlineText(text: "Training", size: 36)
-                        .padding(.top, 8)
-                    Text("\(store.plans.count) Pläne · Reihenfolge = Trainingsreihenfolge")
-                        .font(.app(14)).foregroundStyle(.secondary)
-
-                    ForEach(Array(store.plans.enumerated()), id: \.element.id) { i, plan in
-                        NavigationLink { PlanDetailView(planId: plan.id) } label: {
-                            planRow(plan, index: i)
+            Page(title: "Training", subtitle: "\(store.plans.count) Pläne, immer der Reihe nach") {
+                ForEach(Array(store.plans.enumerated()), id: \.element.id) { i, plan in
+                    HStack(spacing: 0) {
+                        NavigationLink { PlanDetailView(planId: plan.id) } label: { row(plan) }
+                            .buttonStyle(RowButtonStyle())
+                        Menu { menu(plan, i) } label: {
+                            Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.secondary)
+                                .frame(width: 48, height: 72).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button { editing = plan } label: { Label("Bearbeiten", systemImage: "pencil") }
-                            Button {
-                                var copy = plan
-                                copy.id = UUID()
-                                copy.name += " (Kopie)"
-                                copy.exercises = copy.exercises.map { var e = $0; e.id = UUID(); return e }
-                                store.plans.insert(copy, at: i + 1)
-                            } label: { Label("Duplizieren", systemImage: "plus.square.on.square") }
-                            if i > 0 {
-                                Button { store.plans.swapAt(i, i - 1) } label: { Label("Nach oben", systemImage: "arrow.up") }
-                            }
-                            if i < store.plans.count - 1 {
-                                Button { store.plans.swapAt(i, i + 1) } label: { Label("Nach unten", systemImage: "arrow.down") }
-                            }
-                            Button(role: .destructive) { deleting = plan } label: { Label("Löschen", systemImage: "trash") }
-                        }
+                        .accessibilityLabel("\(plan.name) bearbeiten")
                     }
-                    Text("Tipp: Plan lange drücken zum Bearbeiten, Verschieben oder Löschen.")
-                        .font(.app(12)).foregroundStyle(.secondary)
-
-                    TrainingDaysCard()
-
-                    Button { editing = WorkoutPlan(name: "") } label: {
-                        Label("Neuer Plan", systemImage: "plus")
-                    }
-                    .buttonStyle(AccentButtonStyle())
-                    .padding(.top, 4)
-
-                    SectionTitle(text: "Übungen")
-                    Button { showLibrary = true } label: {
-                        Card {
-                            HStack(spacing: 14) {
-                                Image(systemName: "dumbbell.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundStyle(Theme.onAccent)
-                                    .frame(width: 44, height: 44)
-                                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Übungsbibliothek").font(.app(17, .bold))
-                                    Text("\(store.allExercises.count) Übungen · nach Muskel & Gerät filtern")
-                                        .font(.app(13)).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
+                    .surface()
+                    .contextMenu { menu(plan, i) }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 24)
-            }
-            .screenBackground()
-            .sheet(item: $editing) { plan in
-                PlanEditorView(plan: plan) { saved in
-                    if let i = store.plans.firstIndex(where: { $0.id == saved.id }) { store.plans[i] = saved }
-                    else { store.plans.append(saved) }
+                Button { editing = WorkoutPlan(name: "") } label: { Label("Neuer Plan", systemImage: "plus") }
+                    .buttonStyle(SecondaryButtonStyle())
+
+                TrainingDaysCard().padding(.top, 8)
+
+                Button { showLibrary = true } label: {
+                    Card(spacing: 4) {
+                        CardTitle(text: "Übungsbibliothek", chevron: true)
+                        Text("\(store.allExercises.count) Übungen, nach Muskel und Gerät gefiltert").font(.app(14)).foregroundStyle(Theme.secondary)
+                    }
                 }
+                .buttonStyle(RowButtonStyle())
             }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(item: $editing) { plan in PlanEditorView(plan: plan, onSave: save) }
             .sheet(isPresented: $showLibrary) {
                 NavigationStack { ExercisePickerView(selectionMode: false) { _ in } }
             }
-            .confirmationDialog("Plan „\(deleting?.name ?? "")“ löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                Button("Löschen", role: .destructive) {
-                    if let d = deleting { store.plans.removeAll { $0.id == d.id } }
-                    deleting = nil
-                }
+            .confirmationDialog("„\(deleting?.name ?? "")“ löschen?", isPresented: Binding(
+                get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { plan in
+                Button("Löschen", role: .destructive) { withAnimation { store.plans.removeAll { $0.id == plan.id } } }
+            } message: { _ in
+                Text("Deine bisherigen Trainings und Gewichte bleiben erhalten.")
             }
+            .navigationDestination(isPresented: $demoDetail) {
+                if let first = store.plans.first { PlanDetailView(planId: first.id) }
+            }
+            .onAppear {
+                if DemoData.wants("demoPlan") { demoDetail = true }
+                if DemoData.wants("demoEditor") { editing = store.plans.first }
+                if DemoData.wants("demoLibrary") { showLibrary = true }
+                if DemoData.wants("demoInfo") { demoInfo = store.exercise("latziehen-breit") }
+            }
+            .sheet(item: $demoInfo) { ExerciseInfoView(exercise: $0) }
         }
     }
 
-    /// „Ganzkörper A“ → „A“, „Push“ → „P“, „Oberkörper 2“ → „2“.
-    private func badge(_ name: String) -> String {
-        let words = name.split(separator: " ").map(String.init).filter { $0.first?.isLetter == true || $0.first?.isNumber == true }
-        if words.count > 1, let short = words.last(where: { $0.count <= 2 }) { return short.uppercased() }
-        return String(words.first?.first ?? "•").uppercased()
+    @State private var demoDetail = false
+    @State private var demoInfo: Exercise?
+
+    private func save(_ plan: WorkoutPlan) {
+        if let i = store.plans.firstIndex(where: { $0.id == plan.id }) { store.plans[i] = plan } else { store.plans.append(plan) }
     }
 
-    private func planRow(_ plan: WorkoutPlan, index i: Int) -> some View {
-        let sets = plan.exercises.reduce(0) { $0 + $1.sets }
-        let isNext = store.nextPlan?.id == plan.id
+    @ViewBuilder private func menu(_ plan: WorkoutPlan, _ i: Int) -> some View {
+        Button { editing = plan } label: { Label("Bearbeiten", systemImage: "pencil") }
+        Button {
+            var copy = plan
+            copy.id = UUID()
+            copy.name += " (Kopie)"
+            copy.exercises = copy.exercises.map { var e = $0; e.id = UUID(); return e }
+            withAnimation { store.plans.insert(copy, at: i + 1) }
+        } label: { Label("Duplizieren", systemImage: "plus.square.on.square") }
+        if i > 0 {
+            Button { withAnimation { store.plans.swapAt(i, i - 1) } } label: { Label("Nach oben", systemImage: "arrow.up") }
+        }
+        if i < store.plans.count - 1 {
+            Button { withAnimation { store.plans.swapAt(i, i + 1) } } label: { Label("Nach unten", systemImage: "arrow.down") }
+        }
+        Button(role: .destructive) { deleting = plan } label: { Label("Löschen", systemImage: "trash") }
+    }
+
+    private func row(_ plan: WorkoutPlan) -> some View {
+        let next = store.nextPlan?.id == plan.id
         return HStack(spacing: 14) {
-            Text(badge(plan.name))
-                .font(.app(24, .heavy, italic: true))
-                .foregroundStyle(PlanPalette.onColor(i))
-                .frame(width: 54, height: 54)
-                .background(PlanPalette.color(i), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                if isNext {
-                    Text("ALS NÄCHSTES").font(.app(10, .bold)).tracking(0.8)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .foregroundStyle(PlanPalette.onColor(i))
-                        .background(PlanPalette.color(i), in: Capsule())
-                }
-                Text(plan.name).font(.app(18, .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text("\(plan.exercises.count) Übungen · \(sets) Sätze").font(.app(13)).foregroundStyle(.secondary)
+            PlanBadge(letter: plan.letter, size: 56, filled: next)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(plan.name).font(.app(18, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text("\(plan.exercises.count) Übungen · \(plan.setCount) Sätze · ca. \(plan.estimatedMinutes) Min.")
+                    .font(.app(14)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                if next { Text("Als Nächstes").font(.app(14, .semibold)).foregroundStyle(Theme.accentText) }
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").foregroundStyle(.secondary)
         }
-        .padding(14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.leading, 14).padding(.vertical, 14)
+        .contentShape(Rectangle())
     }
 }
 
+// MARK: - Plan ansehen
+
 struct PlanDetailView: View {
-    @EnvironmentObject var store: AppStore
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var nav: Navigator
     let planId: UUID
     @State private var editing: WorkoutPlan?
-    @State private var running: WorkoutPlan?
-    @State private var info: Exercise?
     @State private var reordering: WorkoutPlan?
+    @State private var info: Exercise?
 
     private var plan: WorkoutPlan? { store.plans.first { $0.id == planId } }
 
     var body: some View {
-        Group {
-            if let plan {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        let ci = store.planIndex(plan.id)
-                        VStack(alignment: .leading, spacing: 10) {
-                            HeadlineText(text: plan.name, size: 34)
-                            Text("\(plan.exercises.count) Übungen · \(plan.exercises.reduce(0) { $0 + $1.sets }) Arbeitssätze\(plan.durationText.map { " · \($0)" } ?? "")")
-                                .font(.app(15, .bold)).opacity(0.75)
-                            Button { running = plan } label: {
-                                Label("Auf dem Handy starten", systemImage: "play.fill")
-                                    .font(.app(16, .bold))
-                                    .foregroundStyle(PlanPalette.color(ci))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 14)
-                                    .background(PlanPalette.onColor(ci), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .foregroundStyle(PlanPalette.onColor(ci))
-                        .padding(20)
-                        .background(PlanPalette.color(ci), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        if let info = plan.info {
-                            Label(info, systemImage: "lightbulb.fill")
-                                .font(.app(14))
-                                .padding(14)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .cardStyle(radius: 18)
-                        }
-                        HStack {
-                            Text("Übung antippen für Ausführung und Muskeln.")
-                                .font(.app(13)).foregroundStyle(.secondary)
-                            Spacer()
-                            Button { reordering = plan } label: {
-                                Label("Reihenfolge", systemImage: "arrow.up.arrow.down")
-                                    .font(.app(13, .bold))
-                                    .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .cardStyle(radius: 14)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        let stalled = store.plateauExercises
-                        ForEach(Array(plan.exercises.enumerated()), id: \.element.id) { i, pe in
-                            let ex = store.exercise(pe.exerciseId)
-                            let suggestion = Progression.suggest(planExercise: pe, exercise: ex, lastSets: store.lastSets[pe.exerciseId])
-                            Button { info = ex } label: {
-                                Card {
-                                    HStack(alignment: .top, spacing: 12) {
-                                        ZStack(alignment: .bottomTrailing) {
-                                            ExerciseThumb(exerciseId: pe.exerciseId, size: 60)
-                                            Text("\(i + 1)").font(.app(12, .heavy, italic: true))
-                                                .foregroundStyle(.white).frame(width: 22, height: 22)
-                                                .background(.black.opacity(0.7), in: Circle()).offset(x: 4, y: 4)
-                                        }
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(ex?.name ?? pe.exerciseId).font(.app(17, .bold)).multilineTextAlignment(.leading)
-                                            Text("\(pe.warmupSets > 0 ? "\(pe.warmupSets) Aufw. + " : "")\(pe.sets) × \(pe.repMin)–\(pe.repMax) Wdh · \(pe.supersetWithNext == true ? "ohne Pause weiter" : "Pause \(Fmt.duration(TimeInterval(pe.restSeconds)))")")
-                                                .font(.app(13)).foregroundStyle(.secondary)
-                                            if plan.isInSuperset(i) {
-                                                Label(pe.supersetWithNext == true ? "Supersatz: danach direkt die nächste Übung" : "Supersatz mit der Übung davor",
-                                                      systemImage: "arrow.triangle.2.circlepath")
-                                                    .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
-                                            }
-                                            if let v = pe.videoURL, let url = URL(string: v) {
-                                                Link(destination: url) {
-                                                    Label("Video · \(pe.videoSource ?? "YouTube")", systemImage: "play.rectangle.fill")
-                                                        .font(.app(12, .bold))
-                                                }
-                                                .foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
-                                            }
-                                            if ExerciseMedia.hasImages(pe.exerciseId) {
-                                                Label("Ausführung ansehen", systemImage: "play.circle.fill")
-                                                    .font(.app(12, .bold)).foregroundStyle(PlanPalette.color(store.planIndex(plan.id)))
-                                            }
-                                            if !pe.note.isEmpty {
-                                                Label(pe.note, systemImage: "pin.fill").font(.app(12, .bold)).foregroundStyle(.secondary)
-                                            }
-                                            if stalled.contains(pe.exerciseId) && suggestion?.increased != true {
-                                                Label("Stillstand seit 3 Trainings", systemImage: "chart.line.flattrend.xyaxis")
-                                                    .font(.app(12, .bold)).foregroundStyle(Theme.carbs)
-                                            }
-                                            if let s = suggestion {
-                                                HStack(spacing: 6) {
-                                                    Chip(text: "\(Fmt.weight(s.weight)) kg × \(s.reps)", filled: s.increased)
-                                                    if s.increased { Text("Gewicht erhöhen!").font(.app(12, .bold)) }
-                                                }
-                                            }
-                                        }
-                                        Spacer()
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(20)
-                }
-                .screenBackground()
-                .toolbar {
-                    Button("Bearbeiten") { editing = plan }
-                }
-                .sheet(item: $editing) { p in
-                    PlanEditorView(plan: p) { saved in
-                        if let i = store.plans.firstIndex(where: { $0.id == saved.id }) { store.plans[i] = saved }
+        if let plan {
+            Page(title: plan.name, subtitle: "\(plan.setCount) Sätze · \(plan.durationText ?? "ca. \(plan.estimatedMinutes) Min.")") {
+                if let text = plan.info { Notice(icon: "lightbulb", title: "Zum Plan", text: text) }
+                Card(padding: 6, spacing: 0) {
+                    ForEach(Array(plan.exercises.enumerated()), id: \.element.id) { i, pe in
+                        if i > 0 { Divider().overlay(Theme.line).padding(.leading, 86) }
+                        Button { info = store.exercise(pe.exerciseId) } label: { row(plan, i, pe) }
+                            .buttonStyle(RowButtonStyle())
                     }
                 }
-                .sheet(item: $info) { ExerciseInfoView(exercise: $0) }
-                .sheet(item: $reordering) { p in
-                    ReorderExercisesView(exercises: p.exercises, color: PlanPalette.color(store.planIndex(p.id))) { new in
-                        if let i = store.plans.firstIndex(where: { $0.id == p.id }) { store.plans[i].exercises = new }
-                    }
-                }
-                .fullScreenCover(item: $running) {
-                    PhoneWorkoutView(plan: $0, custom: store.customExercises, lastSets: store.lastSets, feelings: store.lastFeelings,
-                                     plateaus: store.plateauExercises, deload: store.isDeloadActive)
-                }
-            } else {
-                EmptyState(icon: "trash", title: "Plan gelöscht", text: "")
+                Button { reordering = plan } label: { Label("Reihenfolge ändern", systemImage: "arrow.up.arrow.down") }
+                    .buttonStyle(SecondaryButtonStyle())
             }
-        }
-    }
-}
-
-struct PlanEditorView: View {
-    @EnvironmentObject var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State var plan: WorkoutPlan
-    var onSave: (WorkoutPlan) -> Void
-    @State private var picking = false
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    TextField("Name, z. B. Push", text: $plan.name).font(.app(18, .bold))
-                }
-                Section {
-                    ForEach($plan.exercises) { $pe in
-                        PlanExerciseEditor(pe: $pe, exercise: store.exercise(pe.exerciseId))
-                    }
-                    .onDelete { plan.exercises.remove(atOffsets: $0) }
-                    .onMove { plan.exercises.move(fromOffsets: $0, toOffset: $1) }
-                    Button { picking = true } label: { Label("Übungen hinzufügen", systemImage: "plus").font(.app(16, .bold)) }
-                } header: {
-                    HStack {
-                        Text("Übungen").font(.app(13, .bold))
-                        Spacer()
-                        if plan.exercises.count > 1 {
-                            Button("Sinnvoll sortieren") {
-                                withAnimation { plan.exercises = Progression.sortSensibly(plan.exercises, custom: store.customExercises) }
-                            }
-                            .font(.app(13, .bold))
-                            .textCase(nil)
-                        }
-                    }
-                } footer: {
-                    Text("„Sinnvoll sortieren“: Grundübungen vor Isolationsübungen, grosse vor kleinen Muskeln, Bauch am Schluss. Ziehen zum Umsortieren: oben „Bearbeiten“.")
-                        .font(.app(12))
-                }
+            .safeAreaInset(edge: .bottom) {
+                Button { nav.start(plan, store: store) } label: { Label("\(plan.name) starten", systemImage: "play.fill") }
+                    .buttonStyle(PrimaryButtonStyle(height: 60))
+                    .padding(.horizontal, Space.page).padding(.vertical, 8)
+                    .background(Theme.background.opacity(0.94))
+                    .disabled(plan.exercises.isEmpty)
             }
-            .navigationTitle(plan.name.isEmpty ? "Neuer Plan" : plan.name)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Sichern") {
-                        if plan.name.trimmingCharacters(in: .whitespaces).isEmpty { plan.name = "Mein Plan" }
-                        onSave(plan); dismiss()
-                    }.bold()
-                }
-                ToolbarItem(placement: .bottomBar) { EditButton() }
-            }
-            .sheet(isPresented: $picking) {
-                NavigationStack {
-                    ExercisePickerView(selectionMode: true) { ids in
-                        plan.exercises += ids.map { PlanExercise(exerciseId: $0, restSeconds: store.settings.defaultRest) }
-                    }
+            .toolbar { ToolbarItem(placement: .primaryAction) { Button("Bearbeiten") { editing = plan } } }
+            .sheet(item: $editing) { p in PlanEditorView(plan: p, onSave: replace) }
+            .sheet(item: $info) { ExerciseInfoView(exercise: $0) }
+            .sheet(item: $reordering) { p in
+                ReorderExercisesView(exercises: p.exercises) { new in
+                    var changed = p
+                    changed.exercises = new
+                    replace(changed)
                 }
             }
+        } else {
+            EmptyState(icon: "trash", title: "Plan gelöscht", text: "Geh zurück und wähle einen anderen.")
         }
     }
-}
 
-struct PlanExerciseEditor: View {
-    @Binding var pe: PlanExercise
-    let exercise: Exercise?
-    @State private var expanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation { expanded.toggle() } } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(exercise?.name ?? pe.exerciseId).font(.app(16, .bold))
-                        Text("\(pe.sets) × \(pe.repMin)–\(pe.repMax) · \(pe.supersetWithNext == true ? "Supersatz → nächste Übung" : "\(Fmt.duration(TimeInterval(pe.restSeconds))) Pause")")
-                            .font(.app(13)).foregroundStyle(pe.supersetWithNext == true ? Theme.accent : .secondary)
-                    }
-                    Spacer()
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-
-            if expanded {
-                Stepper("Arbeitssätze: \(pe.sets)", value: $pe.sets, in: 1...10)
-                Stepper("Aufwärmsätze: \(pe.warmupSets)", value: $pe.warmupSets, in: 0...4)
-                Stepper("Wdh. min: \(pe.repMin)", value: $pe.repMin, in: 1...50)
-                    .onChange(of: pe.repMin) { _, v in if pe.repMax < v { pe.repMax = v } }
-                Stepper("Wdh. max: \(pe.repMax)", value: $pe.repMax, in: 1...60)
-                    .onChange(of: pe.repMax) { _, v in if pe.repMin > v { pe.repMin = v } }
-                Stepper("Pause: \(Fmt.duration(TimeInterval(pe.restSeconds)))", value: $pe.restSeconds, in: 15...600, step: 15)
-                Stepper("Gewichtssprung: \(Fmt.weight(pe.increment ?? exercise?.equipment.defaultIncrement ?? 2.5)) kg",
-                        value: Binding(get: { pe.increment ?? exercise?.equipment.defaultIncrement ?? 2.5 },
-                                       set: { pe.increment = $0 }),
-                        in: 0.5...20, step: 0.5)
-                Toggle("Supersatz mit nächster Übung", isOn: Binding(get: { pe.supersetWithNext == true },
-                                                                      set: { pe.supersetWithNext = $0 ? true : nil }))
-                    .tint(Theme.accent)
-                TextField("Notiz (z. B. Sitzhöhe 4)", text: $pe.note)
-            }
-        }
-        .font(.app(15))
-        .padding(.vertical, 4)
-    }
-}
-
-
-/// Reihenfolge der Übungen ändern: an den Griffen rechts ziehen.
-/// Ein Supersatz bleibt zusammen und wird als ein Block verschoben.
-struct ReorderExercisesView: View {
-    @EnvironmentObject var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var blocks: [[PlanExercise]]
-    let color: Color
-    var onSave: ([PlanExercise]) -> Void
-
-    init(exercises: [PlanExercise], color: Color, onSave: @escaping ([PlanExercise]) -> Void) {
-        var result: [[PlanExercise]] = []
-        var current: [PlanExercise] = []
-        for pe in exercises {
-            current.append(pe)
-            if pe.supersetWithNext != true { result.append(current); current = [] }
-        }
-        if !current.isEmpty { result.append(current) }
-        _blocks = State(initialValue: result)
-        self.color = color
-        self.onSave = onSave
+    private func replace(_ plan: WorkoutPlan) {
+        if let i = store.plans.firstIndex(where: { $0.id == plan.id }) { store.plans[i] = plan }
     }
 
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(blocks, id: \.self) { block in
-                        VStack(alignment: .leading, spacing: 8) {
-                            if block.count > 1 {
-                                Label("SUPERSATZ", systemImage: "arrow.triangle.2.circlepath")
-                                    .font(.app(11, .bold)).foregroundStyle(color)
-                            }
-                            ForEach(block) { pe in
-                                HStack(spacing: 12) {
-                                    ExerciseThumb(exerciseId: pe.exerciseId, size: 40)
-                                    Text(store.exercise(pe.exerciseId)?.name ?? pe.exerciseId)
-                                        .font(.app(15, .bold)).lineLimit(2)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 4)
+    private func row(_ plan: WorkoutPlan, _ i: Int, _ pe: PlanExercise) -> some View {
+        let suggestion = store.suggestion(for: pe)
+        let stalled = suggestion?.increased != true && store.plateauExercises.contains(pe.exerciseId)
+        return HStack(alignment: .top, spacing: 14) {
+            ExerciseThumb(exerciseId: pe.exerciseId, size: 62)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(store.exerciseName(pe.exerciseId)).font(.app(16, .semibold)).multilineTextAlignment(.leading)
+                Text("\(pe.warmupSets > 0 ? "\(pe.warmupSets) Aufwärmen + " : "")\(pe.sets) × \(pe.repText) · \(pe.supersetWithNext == true ? "ohne Pause weiter" : "Pause \(pe.restText)")")
+                    .font(.app(14)).foregroundStyle(Theme.secondary).multilineTextAlignment(.leading)
+                if plan.isInSuperset(i) { mark("arrow.triangle.2.circlepath", "Supersatz") }
+                if !pe.note.isEmpty { mark("pin.fill", pe.note) }
+                if stalled { mark("chart.line.flattrend.xyaxis", "Seit 3 Trainings gleich", Theme.warning) }
+                if let s = suggestion {
+                    HStack(spacing: 6) {
+                        if s.increased { Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)) }
+                        Text("\(s.increased ? "Mehr Gewicht: " : "Ziel: ")\(Fmt.set(s.weight, s.reps))").font(.app(14, .semibold)).monospacedDigit()
                     }
-                    .onMove { blocks.move(fromOffsets: $0, toOffset: $1) }
-                } footer: {
-                    Text("Rechts an den drei Strichen ziehen. Beim nächsten Training gilt die neue Reihenfolge.")
-                        .font(.app(12))
+                    .foregroundStyle(s.increased ? Theme.accentText : .primary)
                 }
             }
-            .environment(\.editMode, .constant(.active))
-            .navigationTitle("Reihenfolge")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Sichern") {
-                        var flat: [PlanExercise] = []
-                        for block in blocks {
-                            for k in block.indices {
-                                var pe = block[k]
-                                pe.supersetWithNext = k < block.count - 1 ? true : nil
-                                flat.append(pe)
-                            }
-                        }
-                        onSave(flat)
-                        dismiss()
-                    }.bold()
-                }
-            }
+            Spacer(minLength: 0)
+            Chevron().padding(.top, 4)
         }
+        .padding(10)
+        .contentShape(Rectangle())
+    }
+
+    private func mark(_ icon: String, _ text: String, _ color: Color = Theme.secondary) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 11, weight: .bold))
+            Text(text).font(.app(14))
+        }
+        .foregroundStyle(color)
     }
 }

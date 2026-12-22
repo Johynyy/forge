@@ -37,16 +37,15 @@ struct WatchRootView: View {
                         Text("Öffne FORGE einmal auf dem iPhone, dann erscheinen hier deine Pläne.")
                             .font(.app(14))
                     }
-                    ForEach(Array(store.plans.enumerated()), id: \.element.id) { i, plan in
+                    ForEach(store.plans) { plan in
                         NavigationLink {
-                            PlanPreviewView(plan: plan, colorIndex: i) { start(plan) }
+                            PlanPreviewView(plan: plan) { start(plan) }
                         } label: {
-                            HStack(spacing: 8) {
-                                RoundedRectangle(cornerRadius: 2).fill(PlanPalette.color(i)).frame(width: 4)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(plan.name.uppercased()).font(.app(17, .heavy, italic: true))
-                                        .lineLimit(2).minimumScaleFactor(0.7)
-                                    Text("\(plan.exercises.count) Übungen").font(.app(13)).foregroundStyle(.secondary)
+                            HStack(spacing: 10) {
+                                PlanBadge(letter: plan.letter, size: 38, filled: true)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(plan.name).font(.app(17, .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                                    Text("\(plan.exercises.count) Übungen").font(.app(13)).foregroundStyle(Theme.secondary)
                                 }
                             }
                             .padding(.vertical, 4)
@@ -60,7 +59,7 @@ struct WatchRootView: View {
     }
 
     private func start(_ plan: WorkoutPlan) {
-        session = WorkoutSessionModel(plan: plan, custom: store.customExercises, lastSets: store.lastSets)
+        session = WorkoutSessionModel(plan: plan, custom: store.customExercises, last: store.lastSets)
         workout.start()
     }
 }
@@ -68,7 +67,6 @@ struct WatchRootView: View {
 struct PlanPreviewView: View {
     @EnvironmentObject var store: WatchStore
     let plan: WorkoutPlan
-    var colorIndex: Int = 0
     var onStart: () -> Void
 
     var body: some View {
@@ -76,19 +74,19 @@ struct PlanPreviewView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Button(action: onStart) {
                     Label("Start", systemImage: "play.fill").font(.app(17, .bold))
-                        .foregroundStyle(PlanPalette.onColor(colorIndex))
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(PlanPalette.color(colorIndex))
+                .tint(Theme.accent)
 
                 ForEach(Array(plan.exercises.enumerated()), id: \.element.id) { i, pe in
                     let ex = ExerciseLibrary.exercise(pe.exerciseId, custom: store.customExercises)
-                    let s = Progression.suggest(planExercise: pe, exercise: ex, lastSets: store.lastSets[pe.exerciseId])
+                    let s = Progression.suggest(planExercise: pe, exercise: ex, last: store.lastSets[pe.exerciseId])
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(i + 1). \(ex?.name ?? pe.exerciseId)").font(.app(14, .bold))
-                        Text("\(pe.sets) × \(pe.repMin)–\(pe.repMax)\(s.map { " · \(Fmt.weight($0.weight)) kg" } ?? "")")
-                            .font(.app(12)).foregroundStyle(.secondary)
+                        Text("\(pe.sets) × \(pe.repText)\(s.map { " · \(Fmt.weight($0.weight)) kg" } ?? "")")
+                            .font(.app(13)).foregroundStyle(Theme.secondary)
                     }
                     .padding(.vertical, 2)
                 }
@@ -105,14 +103,14 @@ struct SummaryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text("STARK!").font(.app(26, .heavy, italic: true)).foregroundStyle(Theme.accent)
+                Text("Gespeichert").font(.display(26)).foregroundStyle(Theme.accent)
                 row("Dauer", Fmt.duration(log.duration))
                 row("Sätze", "\(log.workSetCount)")
                 row("Bewegt", "\(Fmt.number(log.volume)) kg")
                 if let hr = log.avgHeartRate, hr > 0 { row("Ø Puls", "\(Int(hr)) bpm") }
                 if let kcal = log.activeEnergy, kcal > 0 { row("Aktiv", "\(Int(kcal)) kcal") }
                 Text("Wird ans iPhone gesendet, sobald es in der Nähe ist.")
-                    .font(.app(11)).foregroundStyle(.secondary)
+                    .font(.app(13)).foregroundStyle(Theme.secondary)
                 Button("Fertig", action: onDone)
                     .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(Theme.onAccent)
             }
@@ -120,6 +118,6 @@ struct SummaryView: View {
     }
 
     private func row(_ l: String, _ v: String) -> some View {
-        HStack { Text(l).foregroundStyle(.secondary); Spacer(); Text(v).bold() }.font(.app(15))
+        HStack { Text(l).foregroundStyle(Theme.secondary); Spacer(); Text(v).bold() }.font(.app(15))
     }
 }

@@ -46,11 +46,13 @@ enum ExerciseMedia {
         "scottcurls-maschine": "Machine_Preacher_Curls",
         "hammercurls-am-kabel-seil": "Cable_Hammer_Curls_-_Rope_Attachment",
         "klimmzuege": "Pullups",
+        "kabelcurls-stange": "Standing_Biceps_Cable_Curl",
         "ueberkopf-trizepsstrecken-am-kabel-seil": "Cable_Rope_Overhead_Triceps_Extension"
     ]
 
     /// Übungen, bei denen die Abbildung eine sehr ähnliche Variante zeigt.
     static let similarNote: [String: String] = [
+        "rudermaschine-brust-gestuetzt": "Abbildung zeigt eine T-Bar-Maschine mit Brustpolster. An deiner Maschine: Brust ans Polster, Ellbogen nah am Körper nach hinten ziehen.",
         "hip-thrust-maschine": "Abbildung zeigt die gleiche Bewegung mit Langhantel. An der Maschine: Rücken an das Polster, Gurt bzw. Polster über die Hüfte, oben 1 Sekunde den Po anspannen.",
         "klimmzuege-maschine-unterstuetzt": "Abbildung zeigt die gleiche Bewegung mit Gummiband. An der Maschine kniest oder stehst du auf der Plattform, die dich unterstützt.",
         "seitheben-am-kabel-einarmig": "Abbildung zeigt die Bewegung beidarmig im Sitzen. Du machst sie einarmig im Stehen, Kabel unten, Arm seitlich bis Schulterhöhe.",
@@ -72,6 +74,18 @@ enum ExerciseMedia {
         return loaded
     }
 
+    private static var thumbs: [String: UIImage] = [:]
+
+    /// Kleines Bild für Listen, einmal verkleinert und dann behalten (schnelleres Scrollen).
+    static func thumbnail(_ exerciseId: String) -> UIImage? {
+        guard let base = map[exerciseId] else { return nil }
+        if let hit = thumbs[base] { return hit }
+        guard let full = loadFrames(base).first else { return nil }
+        let small = full.preparingThumbnail(of: CGSize(width: 320, height: 320 * full.size.height / max(full.size.width, 1))) ?? full
+        thumbs[base] = small
+        return small
+    }
+
     private static func loadFrames(_ base: String) -> [UIImage] {
         (0...1).compactMap { i in
             let name = "ex_\(base)_\(i)"
@@ -86,39 +100,41 @@ enum ExerciseMedia {
 /// Wechselt zwischen Start- und Endposition (wie eine einfache Animation).
 struct ExerciseAnimationView: View {
     let exerciseId: String
-    var cornerRadius: CGFloat = 18
-    /// Bilder werden direkt beim Erstellen geladen. (Früher erst in onAppear – das feuerte
-    /// bei einer leeren Ansicht nie, darum waren die Animationen unsichtbar.)
+    var cornerRadius: CGFloat = 20
     private let frames: [UIImage]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(exerciseId: String, cornerRadius: CGFloat = 18) {
+    init(exerciseId: String, cornerRadius: CGFloat = 20) {
         self.exerciseId = exerciseId
         self.cornerRadius = cornerRadius
         self.frames = ExerciseMedia.frames(exerciseId)
     }
 
     var body: some View {
-        Group {
-            if frames.count >= 2 {
-                TimelineView(.periodic(from: .now, by: 1.1)) { ctx in
-                    let index = Int(ctx.date.timeIntervalSinceReferenceDate / 1.1) % 2
-                    ZStack(alignment: .bottomLeading) {
-                        ForEach(0..<2, id: \.self) { i in
-                            Image(uiImage: frames[i]).resizable().scaledToFill()
-                                .opacity(i == index ? 1 : 0)
+        if frames.count >= 2 {
+            TimelineView(.periodic(from: .now, by: 1.3)) { ctx in
+                let index = Int(ctx.date.timeIntervalSinceReferenceDate / 1.3) % 2
+                Color.clear
+                    .aspectRatio(1.5, contentMode: .fit)
+                    .overlay {
+                        ZStack {
+                            Image(uiImage: frames[0]).resizable().scaledToFill()
+                            Image(uiImage: frames[1]).resizable().scaledToFill().opacity(index == 1 ? 1 : 0)
                         }
-                        Text(index == 0 ? "START" : "ENDE")
-                            .font(.system(size: 10, weight: .heavy))
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .foregroundStyle(.black)
-                            .background(Theme.accent, in: Capsule())
-                            .padding(8)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
                     }
-                    .animation(.easeInOut(duration: 0.45), value: index)
-                }
-                .aspectRatio(1.5, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .overlay(alignment: .bottomLeading) {
+                        Text(index == 0 ? "Start" : "Ende")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(.black.opacity(0.6), in: Capsule())
+                            .padding(10)
+                    }
             }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .accessibilityElement()
+            .accessibilityLabel("Bilder zur Ausführung: Start- und Endposition")
         }
     }
 }
@@ -127,26 +143,20 @@ struct ExerciseAnimationView: View {
 struct ExerciseThumb: View {
     let exerciseId: String
     var size: CGFloat = 56
-    private let image: UIImage?
-
-    init(exerciseId: String, size: CGFloat = 56) {
-        self.exerciseId = exerciseId
-        self.size = size
-        self.image = ExerciseMedia.frames(exerciseId).first
-    }
 
     var body: some View {
         Group {
-            if let image {
+            if let image = ExerciseMedia.thumbnail(exerciseId) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Image(systemName: "dumbbell.fill").font(.system(size: size * 0.32, weight: .bold))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "dumbbell.fill").font(.system(size: size * 0.32, weight: .semibold))
+                    .foregroundStyle(Theme.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.primary.opacity(0.07))
+                    .background(Theme.control)
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+        .accessibilityHidden(true)
     }
 }
