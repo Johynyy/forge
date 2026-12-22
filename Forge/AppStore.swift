@@ -110,13 +110,11 @@ final class AppStore: ObservableObject {
     private func saveNow() {
         let snapshot = data
         disk.async { [weak self] in
-            var ok = false
-            if let encoded = try? JSONEncoder.forge.encode(snapshot) {
-                ok = (try? Storage.write(encoded, to: Storage.main)) != nil
-                Storage.dailyCopy(encoded)
-            }
-            DispatchQueue.main.async {
-                if self?.saveFailed == ok { self?.saveFailed = !ok }
+            let encoded = try? JSONEncoder.forge.encode(snapshot)
+            let failed = encoded.map { (try? Storage.write($0, to: Storage.main)) == nil } ?? true
+            if let encoded { Storage.dailyCopy(encoded) }
+            DispatchQueue.main.async { [weak self] in
+                if let self, self.saveFailed != failed { self.saveFailed = failed }
             }
         }
     }

@@ -4,7 +4,11 @@ import Foundation
 // Schreibt genau die Datei, die auf dem iPhone liegt, bevor das Update kommt.
 
 let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-try? FileManager.default.removeItem(at: folder)
+// Nie echte Daten überschreiben: nur in einem leeren Test-Ordner starten.
+guard !FileManager.default.fileExists(atPath: folder.appendingPathComponent("forge-data.json").path) else {
+    print("Abbruch: In \(folder.path) liegen schon FORGE-Daten.")
+    exit(2)
+}
 try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
 let store = AppStore()

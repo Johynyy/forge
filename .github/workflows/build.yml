@@ -96,8 +96,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [dunkel, hell1, hell2]
-    runs-on: macos-latest
+        # Verschiedene Macs, damit nicht alle auf dieselbe Warteschlange warten.
+        include:
+          - { set: dunkel, os: macos-latest }
+          - { set: hell1, os: macos-15 }
+          - { set: hell2, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     permissions:
       contents: write
