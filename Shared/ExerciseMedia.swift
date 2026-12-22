@@ -81,7 +81,11 @@ enum ExerciseMedia {
         guard let base = map[exerciseId] else { return nil }
         if let hit = thumbs[base] { return hit }
         guard let full = loadFrames(base).first else { return nil }
+        #if os(iOS)
         let small = full.preparingThumbnail(of: CGSize(width: 320, height: 320 * full.size.height / max(full.size.width, 1))) ?? full
+        #else
+        let small = full
+        #endif
         thumbs[base] = small
         return small
     }
