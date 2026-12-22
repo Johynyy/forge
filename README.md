@@ -1,12 +1,12 @@
 # FORGE – Training & Ernährung auf iPhone und Apple Watch
 
-Eigene Fitness-App für Muskelaufbau (Hardgainer): Trainingspläne, 280 Übungen, Progression,
-Rekorde, Muskel-Übersicht, Ernährung mit KI (Foto/Text), Körper-Check. Die Watch-App misst
+Eigene Fitness-App für Muskelaufbau: Trainingsplan A/B/C, 280 Übungen, automatische Steigerung,
+Bestwerte, Muskel-Übersicht, Ernährung, Körper-Check. Die Watch-App misst
 Puls und Kalorien und funktioniert ohne Handy.
 
 ## Neue Version holen (Update)
 
-1. Terminal: `cd ~/Developer/forge && git pull`
+1. Terminal: `cd ~/Developer/forge && git checkout -- . && git pull`
 2. Xcode öffnen, iPhone anschliessen → **▶︎**. Deine Daten in der App bleiben erhalten.
 
 ## Einmalige Einrichtung
@@ -21,8 +21,18 @@ Puls und Kalorien und funktioniert ohne Handy.
    (Einstellungen → Datenschutz & Sicherheit → Entwicklermodus).
 7. Oben dein iPhone als Ziel wählen → **▶︎**.
 8. iPhone: Einstellungen → Allgemein → **VPN & Geräteverwaltung** → deiner Apple-ID **vertrauen**.
-9. In FORGE: Apple Health erlauben. Unter **Profil → Ernährung & KI** den Gemini-Schlüssel eintragen
-   (gratis: aistudio.google.com/apikey) und **Speichern & testen**.
+9. In FORGE: Apple Health erlauben.
+
+## Trainingsplan und Steigerung
+
+- Montag Tag A, Mittwoch Tag B, Freitag Tag C. Fällt ein Tag aus, kommt einfach der nächste Buchstabe.
+- Schaffst du in allen Sätzen die obere Wiederholungszahl, schlägt FORGE nächstes Mal mehr Gewicht vor.
+- Der Plan steht in `Shared/SamplePlans.swift`. Ändert er sich dort, muss `AppData.currentPlanVersion` um 1 steigen.
+
+## Daten und Sicherung
+
+- Alles liegt in `forge-data.json` auf dem iPhone. Vor einer Planumstellung legt FORGE eine Kopie an, die nie überschrieben wird,
+  dazu jeden Tag eine automatische Kopie. Beides steht unter **Profil → Datensicherung**.
 
 ## Alle 7 Tage erneuern (ca. 1 Minute)
 
@@ -45,7 +55,8 @@ Foto an Claude schicken, Link `forge://essen?...` antippen oder in FORGE einfüg
 
 - Übungsbilder: «Free Exercise DB» (github.com/yuhonas/free-exercise-db), gemeinfrei (Unlicense).
   Jede Zuordnung wurde einzeln geprüft.
-- KI-Schätzungen von Kalorien und Körperfett sind ungefähre Werte.
+- Von Claude geschätzte Kalorien sind ungefähre Werte.
 - Körperfotos bleiben nur auf dem iPhone.
 - Muskelformen: «react-native-body-highlighter» (github.com/HichamELBSI/react-native-body-highlighter), MIT License, © 2022 ELABBASSI Hicham.
 - `scripts/gen_pbxproj.py` erzeugt die Xcode-Projektdatei.
+- Bei jedem Push prüft GitHub die Logik (`Tests/`) und fotografiert jeden Bildschirm (`scripts/screenshots.sh`).

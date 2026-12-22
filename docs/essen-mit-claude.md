@@ -4,9 +4,9 @@
 
 2. Claude schätzt Kalorien und Nährwerte und antwortet mit einem Link, der mit `forge://essen` beginnt.
 
-3. Link antippen → FORGE öffnet sich mit den Werten. Klappt das Antippen nicht: Link kopieren → FORGE → Ernährung → **+** → **Einfügen**.
+3. Link antippen → FORGE öffnet sich mit den Werten. Klappt das Antippen nicht: Link kopieren → FORGE → Ernährung → **Essen eintragen** → **Einfügen**.
 
-4. Portion prüfen, dann **Sichern**.
+4. Portion prüfen, dann **Eintragen**.
 
 ## Text für Claude (in einen neuen Chat oder ein Projekt einfügen)
 

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Fotografiert jeden Bildschirm im Simulator (mit Beispieldaten).
-# Aufruf: scripts/screenshots.sh <Simulator-UDID> <Forge.app> <Zielordner>
+# Aufruf: scripts/screenshots.sh <Simulator-UDID> <Forge.app> <Zielordner> <dunkel|hell1|hell2>
 set -uo pipefail
-UDID=$1; APP=$2; OUT=$3
+UDID=$1; APP=$2; OUT=$3; SET=$4
 mkdir -p "$OUT"
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
@@ -24,6 +24,7 @@ shot() { # Name, Startargumente …
   done
 }
 
+if [ "$SET" = dunkel ]; then
 xcrun simctl ui "$UDID" appearance dark; sleep 3
 PAUSE=15 shot d01-heute -startTab 0
 shot d02-heute-unten -startTab 0 -demoScroll 720
@@ -41,9 +42,11 @@ shot d15-uebersicht -demoWorkout YES -demoSets 5 -demoOverview YES
 shot d16-fertig -demoWorkout YES -demoSets 40 -demoSummary YES
 shot d17-alle-saetze -demoWorkout YES -demoSets 40
 shot d18-offen -demoUnfinished YES
+fi
 
-xcrun simctl ui "$UDID" appearance light; sleep 3
-shot h01-heute -startTab 0
+[ "$SET" = dunkel ] || { xcrun simctl ui "$UDID" appearance light; sleep 3; }
+if [ "$SET" = hell1 ]; then
+PAUSE=15 shot h01-heute -startTab 0
 shot h02-heute-unten -startTab 0 -demoScroll 720
 shot h03-training -startTab 1
 shot h03-training-unten -startTab 1 -demoScroll 600
@@ -63,7 +66,9 @@ shot h23-essen -startTab 2 -demoAddFood YES
 shot h24-essen-unten -startTab 2 -demoAddFood YES -demoScroll 500
 shot h25-essen-link -startTab 2 -demoFoodLink "$FOOD"
 shot h26-essen-aendern -startTab 2 -demoEditFood YES
-shot h30-fortschritt -startTab 3
+fi
+if [ "$SET" = hell2 ]; then
+PAUSE=15 shot h30-fortschritt -startTab 3
 shot h31-fortschritt-2 -startTab 3 -demoScroll 720
 shot h32-fortschritt-3 -startTab 3 -demoScroll 1440
 shot h33-fortschritt-4 -startTab 3 -demoScroll 2160
@@ -95,4 +100,5 @@ shot g02-satz -demoWorkout YES -demoSets 1
 shot g03-pause -demoWorkout YES -demoSets 1 -demoRest YES
 shot g04-ernaehrung -startTab 2
 xcrun simctl ui "$UDID" content_size large
+fi
 ls "$OUT" | wc -l
