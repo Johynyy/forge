@@ -1,14 +1,24 @@
 # Essen mit Claude eintragen
 
-1. Foto vom Essen an Claude schicken.
+## Automatisch (iPhone)
 
-2. Claude schätzt Kalorien und Nährwerte und antwortet mit einem Link, der mit `forge://essen` beginnt.
+1. Einmal einschalten: FORGE → Ernährung → **Essen eintragen** → **Foto an Claude** → **Einschalten** und den Zugriff auf Erinnerungen erlauben.
 
-3. Link antippen → FORGE öffnet sich mit den Werten. Klappt das Antippen nicht: Link kopieren → FORGE → Ernährung → **Essen eintragen** → **Einfügen**.
+2. Einmal **Anleitung für Claude kopieren** und in der Claude-App einfügen.
 
-4. Portion prüfen, dann **Eintragen**.
+3. Ab dann: Foto an Claude in der iPhone-App schicken. Claude legt eine Erinnerung wie `FORGE 650;35;25;70 Reis mit Rind` an (kcal;Eiweiss;Fett;Kohlenhydrate). Beim nächsten Öffnen trägt FORGE sie ein und hakt sie ab.
 
-## Text für Claude (in einen neuen Chat oder ein Projekt einfügen)
+Nur Erinnerungen, die mit `FORGE` und den vier Zahlen beginnen, werden übernommen. Ohne die iPhone-App von Claude (z. B. im Browser) hilft der Link.
+
+## Mit Link
+
+1. Claude antwortet mit einem Link, der mit `forge://essen` beginnt.
+
+2. Link antippen → FORGE öffnet sich mit den Werten. Klappt das Antippen nicht: Link kopieren → FORGE → Ernährung → **Essen eintragen** → **Einfügen**.
+
+3. Portion prüfen, dann **Eintragen**.
+
+### Text für Claude (in einen neuen Chat oder ein Projekt einfügen)
 
 > Wenn ich dir ein Foto von Essen schicke: Schätze Kalorien, Eiweiss, Kohlenhydrate und Fett pro Bestandteil
 > und sag ehrlich, wie sicher du bist. Gib mir am Ende einen Link in einem Codeblock in genau diesem Format

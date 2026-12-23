@@ -46,6 +46,7 @@ struct FoodSettingsView: View {
                     ValueRow(label: "Wasser pro Tag", value: "\(Fmt.weight(Double(store.settings.waterGoal) / 1000)) L")
                 }
             }
+            FoodInboxCard()
             Card { Toggle("Um 20:00 ans Essen erinnern", isOn: $store.settings.mealReminder).font(.app(16)) }
         }
         .navigationBarTitleDisplayMode(.inline)

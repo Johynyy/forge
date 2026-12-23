@@ -115,9 +115,10 @@ struct AddFoodView: View {
             Text("Nur Name und Kalorien sind nötig. Auf der Packung stehen sie meist pro 100 g.")
                 .font(.app(14)).foregroundStyle(Theme.secondary)
         }
+        FoodInboxCard()
         Card {
-            CardTitle(text: "Von Claude schätzen lassen")
-            Text("Schick Claude ein Foto vom Essen, kopiere den Link aus der Antwort und füge ihn hier ein.")
+            CardTitle(text: "Link von Claude einfügen")
+            Text("Hast du von Claude einen FORGE-Link bekommen, kopiere ihn und füge ihn hier ein.")
                 .font(.app(14)).foregroundStyle(Theme.secondary)
             PasteButton(payloadType: String.self) { strings in
                 let found = strings.lazy.compactMap { FoodImport.parse(text: $0) }.first

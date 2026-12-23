@@ -65,3 +65,51 @@ struct FoodImport: Identifiable, Hashable {
                           note: value("info").map { String($0.prefix(300)) })
     }
 }
+
+// MARK: - Erinnerungen als Eingang
+
+extension FoodImport {
+    /// Erinnerung von Claude. Titel: `FORGE 650;35;25;70 Reis mit Rind` (kcal;Eiweiss;Fett;Kohlenhydrate Name).
+    /// Steht in Titel oder Notiz ein forge://essen-Link, gilt dieser (dort sind die einzelnen Lebensmittel drin).
+    static func parse(reminder title: String, notes: String?) -> FoodImport? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard title.lowercased().hasPrefix("forge") else { return nil }
+        if let link = parse(text: notes ?? "") ?? parse(text: title) { return link }
+        let number = #"(\d+(?:[.,]\d+)?)"#
+        guard let regex = try? NSRegularExpression(pattern: [number, number, number, number].joined(separator: #"\s*;\s*"#)),
+              let match = regex.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
+              let all = Range(match.range, in: title) else { return nil }
+        let values = (1...4).compactMap { i in
+            Range(match.range(at: i), in: title).flatMap { Double(title[$0].replacingOccurrences(of: ",", with: ".")) }
+        }
+        guard values.count == 4, values[0] > 0, values[0] < 10000 else { return nil }
+        let rest = (title[..<all.lowerBound].dropFirst(5) + " " + title[all.upperBound...])
+            .trimmingCharacters(in: CharacterSet(charactersIn: " :;,.-–|\n"))
+        let name = rest.isEmpty ? "Mahlzeit" : String(rest.prefix(80))
+        let macros = Macros(kcal: values[0], protein: values[1], carbs: values[3], fat: values[2])
+        return FoodImport(title: name, meal: nil, items: [FoodItem(name: name, grams: nil, macros: macros)],
+                          confidence: nil, note: notes.flatMap { $0.isEmpty ? nil : String($0.prefix(300)) })
+    }
+
+    /// Fälligkeit in der Vergangenheit = Zeitpunkt des Essens (z. B. „gestern Abend“), sonst zählt, wann die Erinnerung entstand.
+    func entry(due: Date?, created: Date, now: Date = Date()) -> FoodEntry {
+        let date = min(due.flatMap { $0 <= now ? $0 : nil } ?? created, now)
+        return FoodEntry(date: date, meal: meal ?? .at(date), title: title, items: items,
+                         note: note ?? "Von Claude geschätzt.", confidence: confidence)
+    }
+
+    /// Einmal in Claude einfügen, damit Claude das Format kennt.
+    static let instructions = """
+    Merke dir das für meine App FORGE (ergänze damit auch meinen Skill für Essensfotos, falls es einen gibt):
+
+    Wenn ich dir ein Foto von Essen schicke oder schreibe, was ich gegessen habe, schätze Kalorien, Eiweiss, Fett und Kohlenhydrate. \
+    Lege dann sofort und ohne nachzufragen eine Apple-Erinnerung an, eine pro Mahlzeit.
+
+    Titel, genau in diesem Format (nur ganze Zahlen, Reihenfolge kcal;Eiweiss;Fett;Kohlenhydrate, dann der Name):
+    FORGE 650;35;25;70 Reis mit Rind
+
+    Fälligkeit: der Zeitpunkt, an dem ich gegessen habe. Ohne Angabe: jetzt.
+
+    Ändere ich später etwas an einer Mahlzeit, sag mir, dass ich den Eintrag in FORGE anpassen soll, und lege keine zweite Erinnerung an.
+    """
+}

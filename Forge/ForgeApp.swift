@@ -5,6 +5,7 @@ struct ForgeApp: App {
     @StateObject private var store: AppStore
     @StateObject private var health = HealthManager()
     @StateObject private var nav = Navigator()
+    @StateObject private var inbox = FoodInbox()
     private let sync: PhoneSync
 
     init() {
@@ -21,6 +22,7 @@ struct ForgeApp: App {
                 .environmentObject(store)
                 .environmentObject(health)
                 .environmentObject(nav)
+                .environmentObject(inbox)
                 .environment(\.locale, Fmt.locale)
                 .tint(Theme.accentText)
                 .onAppear {
@@ -37,6 +39,7 @@ struct ForgeApp: App {
 struct RootView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var nav: Navigator
+    @EnvironmentObject private var inbox: FoodInbox
     @Environment(\.scenePhase) private var scenePhase
     /// Essen, das per forge://essen-Link geöffnet wurde.
     @State private var foodImport: FoodImport?
@@ -65,6 +68,7 @@ struct RootView: View {
             }
         }
         .onAppear {
+            inbox.collect(into: store)
             if DemoData.isEnabled { DemoData.open(nav, store) }
             #if targetEnvironment(simulator)
             DemoScroll.start()
@@ -74,7 +78,7 @@ struct RootView: View {
                let i = FoodImport.parse(text: link) { nav.tab = .food; foodImport = i }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.load() } else { store.flush() }
+            if phase == .active { store.load(); inbox.collect(into: store) } else { store.flush() }
         }
         .onChange(of: store.settings) { _, _ in store.refreshReminders() }
         .onOpenURL { url in

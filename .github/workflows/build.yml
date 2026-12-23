@@ -67,7 +67,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$APP/Info.plist"
           echo "Übungsbilder iPhone: $(ls "$APP" | grep -c '^ex_.*\.jpg$')  Uhr: $(ls "$APP/Watch/ForgeWatch.app" | grep -c '^ex_.*\.jpg$')"
           /usr/libexec/PlistBuddy -c "Print :WKApplication" -c "Print :WKCompanionAppBundleIdentifier" -c "Print :WKBackgroundModes" "$APP/Watch/ForgeWatch.app/Info.plist"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :NSHealthShareUsageDescription" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :NSHealthShareUsageDescription" -c "Print :NSRemindersFullAccessUsageDescription" "$APP/Info.plist"
 
       - name: Logik prüfen (Umstellung mit echten Daten der alten Version, Reihenfolge, Steigerung, Backup)
         if: ${{ !cancelled() }}

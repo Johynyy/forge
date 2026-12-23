@@ -26,8 +26,10 @@ enum MealType: String, Codable, CaseIterable, Identifiable {
     }
 
     /// Passende Mahlzeit zur aktuellen Uhrzeit.
-    static var forNow: MealType {
-        let h = Calendar.current.component(.hour, from: Date())
+    static var forNow: MealType { at(Date()) }
+
+    static func at(_ date: Date) -> MealType {
+        let h = Calendar.current.component(.hour, from: date)
         switch h {
         case 4..<11: return .fruehstueck
         case 11..<15: return .mittag

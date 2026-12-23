@@ -49,7 +49,7 @@ Mac öffnen → iPhone verbinden → in Xcode **▶︎**. Daten bleiben erhalten
 
 ## Essen mit Claude eintragen
 
-Foto an Claude schicken, Link `forge://essen?...` antippen oder in FORGE einfügen. Details: [docs/essen-mit-claude.md](docs/essen-mit-claude.md)
+Foto an Claude in der iPhone-App schicken: Claude legt eine Erinnerung an, FORGE trägt sie ein. Oder Link `forge://essen?...` antippen. Details: [docs/essen-mit-claude.md](docs/essen-mit-claude.md)
 
 ## Hinweise
 
