@@ -41,6 +41,8 @@ Mac öffnen → iPhone verbinden → in Xcode **▶︎**. Daten bleiben erhalten
 
 ## Apple Watch
 
+Uhr zum ersten Mal mit dem Mac verbinden: [docs/uhr-verbinden.md](docs/uhr-verbinden.md)
+
 - Training: Uhr → FORGE → Plan → **Start**. Gewicht/Wdh antippen und mit der **Krone** ändern → ✓.
 - Pause startet automatisch, am Ende vibriert die Uhr.
 - Übungsname antippen: Animation der Ausführung und Muskeln.
