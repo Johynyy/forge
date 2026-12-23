@@ -17,7 +17,9 @@ shot() { # Name, Startargumente …
     sleep 1
     xcrun simctl launch "$UDID" "$BID" -demoData YES "$@" >/dev/null
     sleep "${PAUSE:-7}"
-    if xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:$BID"; then
+    # Erst alles lesen, dann suchen: „grep -q“ in der Pipe bricht simctl ab, und pipefail meldet das als Fehler.
+    local running; running=$(xcrun simctl spawn "$UDID" launchctl list)
+    if [[ "$running" == *"UIKitApplication:$BID"* ]]; then
       xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 && echo "ok $name" && return
     fi
     echo "App lief nicht: $name (Versuch $attempt)"
