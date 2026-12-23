@@ -28,12 +28,10 @@ struct NutritionView: View {
                 WeightHint()
                 GoalCard(goals: goals)
             }
-            .toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .bottom) {
+            .tabRoot()
+            .bottomAction {
                 Button { adding = .forNow } label: { Label("Essen eintragen", systemImage: "plus") }
                     .buttonStyle(PrimaryButtonStyle())
-                    .padding(.horizontal, Space.page).padding(.vertical, 8)
-                    .background(Theme.background.opacity(0.94))
             }
             .onAppear {
                 health.refresh()
@@ -132,7 +130,7 @@ private struct MealsCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(e.title).font(.app(16)).lineLimit(1)
+                Text(e.title).font(.app(16)).lineLimit(2).multilineTextAlignment(.leading)
                 Text("\(Int(m.protein.rounded())) g Eiweiss · \(Int(m.carbs.rounded())) g Kohlenh. · \(Int(m.fat.rounded())) g Fett")
                     .font(.app(13)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }

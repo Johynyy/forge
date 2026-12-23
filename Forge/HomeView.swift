@@ -32,7 +32,7 @@ struct HomeView: View {
                 weightCard
             }
             .refreshable { health.refresh() }
-            .toolbar(.hidden, for: .navigationBar)
+            .tabRoot()
             .onAppear {
                 health.refresh()
                 if DemoData.wants("demoReport") { showReport = true }

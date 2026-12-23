@@ -200,11 +200,9 @@ struct NewBodyScanView: View {
                     tip("Am besten morgens vor dem Essen, nicht direkt nach dem Training.")
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            .bottomAction {
                 Button(images.count == 3 ? "Check sichern" : "Mit \(images.count) von 3 Fotos sichern") { save() }
                     .buttonStyle(PrimaryButtonStyle()).disabled(images.isEmpty)
-                    .padding(.horizontal, Space.page).padding(.vertical, 8)
-                    .background(Theme.background.opacity(0.94))
             }
             .navigationTitle("Körper-Check")
             .navigationBarTitleDisplayMode(.inline)

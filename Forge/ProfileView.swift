@@ -32,7 +32,7 @@ struct ProfileView: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .tabRoot()
             .navigationDestination(for: Dest.self) { dest in
                 switch dest {
                 case .entries: BodyEntriesView()

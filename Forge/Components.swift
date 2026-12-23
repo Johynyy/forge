@@ -66,6 +66,23 @@ extension View {
         background(Theme.control, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 
+    /// Hauptseite eines Tabs: ohne Navigationsleiste. Beim Scrollen verschwindet der Inhalt unter der Uhrzeit statt dahinter durchzulaufen.
+    func tabRoot() -> some View {
+        toolbar(.hidden, for: .navigationBar)
+            .overlay(alignment: .top) {
+                Color.clear.frame(height: 0).background(Theme.background, ignoresSafeAreaEdges: .top)
+            }
+    }
+
+    /// Hauptknopf fest am unteren Rand, in Reichweite des Daumens.
+    func bottomAction<Action: View>(@ViewBuilder _ action: () -> Action) -> some View {
+        safeAreaInset(edge: .bottom) {
+            action()
+                .padding(.horizontal, Space.page).padding(.vertical, 8)
+                .background(Theme.background, ignoresSafeAreaEdges: .bottom)
+        }
+    }
+
     /// Hintergrund für Listen und Formulare.
     func screenBackground() -> some View {
         scrollContentBackground(.hidden).background(Theme.background.ignoresSafeArea())

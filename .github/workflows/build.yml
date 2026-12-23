@@ -10,11 +10,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: macos-15-intel
-    timeout-minutes: 40
+  # Ein einziger Mac erledigt alles: bauen, prüfen, fotografieren. GitHub hat oft stundenlang fast keine Macs frei.
+  # Dieselbe Arbeit steht dreimal an; der erste freie Mac reicht, die anderen Durchgänge darf man abbrechen.
+  alles:
+    strategy:
+      fail-fast: false
+      matrix:
+        versuch: [1, 2, 3]
+    runs-on: macos-15-intel   # die neueren Macs sind noch seltener frei
+    timeout-minutes: 110
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Neuestes Xcode wählen
         run: |
@@ -23,15 +33,28 @@ jobs:
           sudo xcode-select -s "$X"
           xcodebuild -version
 
-      - name: iPhone-App + Watch-App bauen (Simulator, ohne Signatur)
+      - name: Simulator anlegen (iPhone 11 wie das echte Gerät)
+        run: |
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
+          import json, sys
+          r = [x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and "iOS" in x["name"]]
+          r.sort(key=lambda x: [int(n) for n in x["version"].split(".")])
+          print(r[-1]["identifier"])')
+          UDID=$(xcrun simctl create "Forge 11" "iPhone 11" "$RUNTIME" || xcrun simctl create "Forge" "iPhone 17" "$RUNTIME")
+          echo "$RUNTIME $UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+
+      - name: iPhone-App + Watch-App bauen (ohne Signatur)
+        id: bauen
         run: |
           set -o pipefail
-          xcodebuild -project Forge.xcodeproj -scheme Forge \
-            -destination 'generic/platform=iOS Simulator' \
+          xcodebuild -project Forge.xcodeproj -scheme Forge -destination "id=$UDID" \
             -configuration Debug -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ios.log | grep -E "error:|warning: .*(deprecated|will never)|BUILD" || true
           grep -q "BUILD SUCCEEDED" ios.log
 
       - name: Inhalt der App prüfen
+        if: ${{ !cancelled() && steps.bauen.outcome == 'success' }}
         run: |
           APP=dd/Build/Products/Debug-iphonesimulator/Forge.app
           echo "--- Forge.app"; ls "$APP" | head -30
@@ -46,99 +69,29 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :WKApplication" -c "Print :WKCompanionAppBundleIdentifier" -c "Print :WKBackgroundModes" "$APP/Watch/ForgeWatch.app/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :NSHealthShareUsageDescription" "$APP/Info.plist"
 
-      - name: Watch-App einzeln bauen
-        run: |
-          set -o pipefail
-          xcodebuild -project Forge.xcodeproj -scheme ForgeWatch \
-            -destination 'generic/platform=watchOS Simulator' \
-            -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tee watch.log | grep -E "error:|BUILD" || true
-          grep -q "BUILD SUCCEEDED" watch.log
-
-      - name: Logs hochladen
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-logs
-          path: "*.log"
-
-  tests:
-    runs-on: macos-15-intel
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Neuestes Xcode wählen
-        run: |
-          X=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|rc|release_candidate" | sort -V | tail -1)
-          sudo xcode-select -s "$X"
-          xcodebuild -version
-
-      - name: Simulator anlegen (iPhone 11 wie das echte Gerät)
-        run: |
-          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
-          import json, sys
-          r = [x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and "iOS" in x["name"]]
-          r.sort(key=lambda x: [int(n) for n in x["version"].split(".")])
-          print(r[-1]["identifier"])')
-          UDID=$(xcrun simctl create "Forge 11" "iPhone 11" "$RUNTIME" || xcrun simctl create "Forge" "iPhone 17" "$RUNTIME")
-          echo "$RUNTIME $UDID"
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-
       - name: Logik prüfen (Umstellung mit echten Daten der alten Version, Reihenfolge, Steigerung, Backup)
+        if: ${{ !cancelled() }}
         run: |
           xcrun simctl bootstatus "$UDID" -b
           Tests/run.sh "$UDID" 4ae1f3a
 
-  screenshots:
-    strategy:
-      fail-fast: false
-      matrix:
-        # Intel-Macs: die neueren sind bei GitHub oft stundenlang nicht frei.
-        include:
-          - { set: dunkel, os: macos-15-intel }
-          - { set: hell1, os: macos-15-intel }
-          - { set: hell2, os: macos-15-intel }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Neuestes Xcode wählen
+      - name: Screenshots von jedem Bildschirm (Zweige ci-shots-…)
+        if: ${{ !cancelled() && steps.bauen.outcome == 'success' }}
         run: |
-          X=$(ls -d /Applications/Xcode_*.app | grep -viE "beta|rc|release_candidate" | sort -V | tail -1)
-          sudo xcode-select -s "$X"
-          xcodebuild -version
-
-      - name: Simulator anlegen (iPhone 11 wie das echte Gerät)
-        run: |
-          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
-          import json, sys
-          r = [x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and "iOS" in x["name"]]
-          r.sort(key=lambda x: [int(n) for n in x["version"].split(".")])
-          print(r[-1]["identifier"])')
-          UDID=$(xcrun simctl create "Forge 11" "iPhone 11" "$RUNTIME" || xcrun simctl create "Forge" "iPhone 17" "$RUNTIME")
-          echo "$RUNTIME $UDID"
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-
-      - name: Für Simulator bauen
-        run: |
-          set -o pipefail
-          xcodebuild -project Forge.xcodeproj -scheme Forge -destination "id=$UDID" \
-            -configuration Debug -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" || true
-          test -d dd/Build/Products/Debug-iphonesimulator/Forge.app
-
-      - name: Screenshots von jedem Bildschirm
-        if: always()
-        run: scripts/screenshots.sh "$UDID" dd/Build/Products/Debug-iphonesimulator/Forge.app shots ${{ matrix.set }}
+          for SET in dunkel hell1 hell2; do
+            scripts/screenshots.sh "$UDID" dd/Build/Products/Debug-iphonesimulator/Forge.app "shots-$SET" "$SET" || true
+            (
+              cd "shots-$SET"
+              git init -q -b "ci-shots-$SET"
+              git config user.name "ci"
+              git config user.email "ci@users.noreply.github.com"
+              git add . && git commit -qm "Screenshots ${GITHUB_SHA::7}"
+              git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "ci-shots-$SET"
+            )
+          done
 
       - name: Absturzprotokolle ausgeben
-        if: always()
+        if: ${{ !cancelled() && steps.bauen.outcome == 'success' }}
         run: |
           BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" dd/Build/Products/Debug-iphonesimulator/Forge.app/Info.plist)
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
@@ -165,12 +118,11 @@ jobs:
           PY
           done
 
-      - name: Screenshots in Zweig ci-shots-… ablegen
-        if: always()
+      - name: Watch-App einzeln bauen
+        if: ${{ !cancelled() }}
         run: |
-          cd shots
-          git init -q -b ci-shots-${{ matrix.set }}
-          git config user.name "ci"
-          git config user.email "ci@users.noreply.github.com"
-          git add . && git commit -qm "Screenshots ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-shots-${{ matrix.set }}
+          set -o pipefail
+          xcodebuild -project Forge.xcodeproj -scheme ForgeWatch \
+            -destination 'generic/platform=watchOS Simulator' \
+            -configuration Debug -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build 2>&1 | tee watch.log | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" watch.log

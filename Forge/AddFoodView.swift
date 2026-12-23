@@ -73,12 +73,10 @@ struct AddFoodView: View {
                           selection: meal) { meal = $0 }
                 if choosing { input } else { result }
             }
-            .safeAreaInset(edge: .bottom) {
+            .bottomAction {
                 Button(existing == nil ? "Eintragen" : "Sichern") { save() }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!canSave)
-                    .padding(.horizontal, Space.page).padding(.vertical, 8)
-                    .background(Theme.background.opacity(0.94))
             }
             .navigationTitle(existing == nil ? "Essen eintragen" : "Eintrag bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
@@ -96,7 +94,7 @@ struct AddFoodView: View {
                 ForEach(recent) { e in
                     Button { use(e.title, e.items.map { var i = $0; i.id = UUID(); return i }) } label: {
                         HStack(spacing: 12) {
-                            Text(e.title).font(.app(16)).lineLimit(1)
+                            Text(e.title).font(.app(16)).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
                             Text("\(Fmt.number(e.macros.kcal)) kcal").font(.app(15)).monospacedDigit().foregroundStyle(Theme.secondary)
                             Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.accentText)

@@ -60,7 +60,7 @@ struct ExercisePickerView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(selected.isEmpty)
                     .padding(.horizontal, Space.page).padding(.vertical, 8)
-                    .background(Theme.background.ignoresSafeArea(edges: .bottom))
+                    .background(Theme.background, ignoresSafeAreaEdges: .bottom)
             }
         }
         .sheet(item: $info) { ExerciseInfoView(exercise: $0) }

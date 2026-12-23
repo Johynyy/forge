@@ -110,7 +110,7 @@ struct WeeklyReportView: View {
                     ForEach(r.gains) { g in
                         HStack(spacing: 12) {
                             ExerciseThumb(exerciseId: g.id, size: 40)
-                            Text(g.name).font(.app(15, .medium)).lineLimit(1)
+                            Text(g.name).font(.app(15, .medium)).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
                             Text("\(Fmt.signed(g.now - g.before)) kg").font(.app(15, .semibold)).monospacedDigit().foregroundStyle(Theme.accentText)
                         }

@@ -52,7 +52,7 @@ struct WorkoutSummaryView: View {
                         CardTitle(text: "Nächstes Mal mehr Gewicht", trailing: "\(increases.count)")
                         ForEach(increases) { up in
                             HStack {
-                                Text(store.exerciseName(up.exerciseId)).font(.app(15)).lineLimit(1)
+                                Text(store.exerciseName(up.exerciseId)).font(.app(15)).lineLimit(2)
                                 Spacer()
                                 Text("\(Fmt.weight(up.from)) → \(Fmt.weight(up.to)) kg").font(.app(15, .semibold)).monospacedDigit()
                                     .foregroundStyle(Theme.accentText)
@@ -66,7 +66,7 @@ struct WorkoutSummaryView: View {
                         CardTitle(text: "Neue Bestwerte", trailing: "\(records.count)")
                         ForEach(records) { r in
                             HStack {
-                                Text(store.exerciseName(r.exerciseId)).font(.app(15)).lineLimit(1)
+                                Text(store.exerciseName(r.exerciseId)).font(.app(15)).lineLimit(2)
                                 Spacer()
                                 Text(Fmt.set(r.set.weight, r.set.reps)).font(.app(15, .semibold)).monospacedDigit()
                             }

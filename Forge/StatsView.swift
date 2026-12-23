@@ -48,7 +48,7 @@ struct StatsView: View {
             Page(title: "Fortschritt") {
                 if store.logs.isEmpty { EmptyProgress() } else { dashboard }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .tabRoot()
             .navigationDestination(for: StatsDest.self) { dest in
                 switch dest {
                 case .muscles: MuscleStatsView()
@@ -329,7 +329,7 @@ private struct MainExercisesCard: View {
         let best = h.suffix(2).map(\.e1rm).max() ?? 0
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(ex.name).font(.app(15, .medium)).lineLimit(1)
+                Text(ex.name).font(.app(15, .medium)).lineLimit(2).multilineTextAlignment(.leading)
                 Text("\(Fmt.weight(best.rounded())) kg").font(.display(20))
             }
             Spacer(minLength: 8)
@@ -374,7 +374,7 @@ private struct NewRecordsCard: View {
                 HStack(spacing: 12) {
                     ExerciseThumb(exerciseId: r.exerciseId, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.exerciseName(r.exerciseId)).font(.app(15, .medium)).lineLimit(1)
+                        Text(store.exerciseName(r.exerciseId)).font(.app(15, .medium)).lineLimit(2).multilineTextAlignment(.leading)
                         Text("\(Fmt.set(r.set.weight, r.set.reps)) · \(Fmt.shortDateFormatter.string(from: r.date))")
                             .font(.app(14)).foregroundStyle(Theme.secondary)
                     }

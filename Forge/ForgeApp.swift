@@ -103,7 +103,8 @@ private enum DemoScroll {
             while let next = top?.presentedViewController { top = next }
             guard let view = top?.view else { return }
             let lists = scrollViews(in: view).filter { $0.contentSize.height > $0.bounds.height && $0.bounds.height > 300 }
-            guard let list = lists.max(by: { $0.bounds.height < $1.bounds.height }) else { return }
+            // Von hinten suchen: Bei geöffneten Unterseiten liegt die sichtbare Liste zuletzt.
+            guard let list = lists.reversed().max(by: { $0.bounds.height < $1.bounds.height }) else { return }
             let lowest = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
             list.setContentOffset(CGPoint(x: 0, y: min(DemoData.scrolled - list.adjustedContentInset.top, lowest)), animated: false)
         }

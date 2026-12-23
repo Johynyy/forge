@@ -35,7 +35,7 @@ struct PlansView: View {
                 }
                 .buttonStyle(RowButtonStyle())
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .tabRoot()
             .sheet(item: $editing) { plan in PlanEditorView(plan: plan, onSave: save) }
             .sheet(isPresented: $showLibrary) {
                 NavigationStack { ExercisePickerView(selectionMode: false) { _ in } }
@@ -127,11 +127,9 @@ struct PlanDetailView: View {
                 Button { reordering = plan } label: { Label("Reihenfolge ändern", systemImage: "arrow.up.arrow.down") }
                     .buttonStyle(SecondaryButtonStyle())
             }
-            .safeAreaInset(edge: .bottom) {
+            .bottomAction {
                 Button { nav.start(plan, store: store) } label: { Label("\(plan.name) starten", systemImage: "play.fill") }
                     .buttonStyle(PrimaryButtonStyle(height: 60))
-                    .padding(.horizontal, Space.page).padding(.vertical, 8)
-                    .background(Theme.background.opacity(0.94))
                     .disabled(plan.exercises.isEmpty)
             }
             .navigationBarTitleDisplayMode(.inline)
