@@ -11,13 +11,18 @@ concurrency:
 
 jobs:
   # Ein einziger Mac erledigt alles: bauen, prüfen, fotografieren. GitHub hat oft stundenlang fast keine Macs frei.
-  # Dieselbe Arbeit steht dreimal an; der erste freie Mac reicht, die anderen Durchgänge darf man abbrechen.
+  # Dieselbe Arbeit steht mehrfach an, bei verschiedenen Mac-Sorten; der erste freie Mac reicht,
+  # die anderen Durchgänge darf man abbrechen.
   alles:
     strategy:
       fail-fast: false
       matrix:
-        versuch: [1, 2, 3]
-    runs-on: macos-15-intel   # die neueren Macs sind noch seltener frei
+        include:
+          - { versuch: 1, mac: macos-15-intel }
+          - { versuch: 2, mac: macos-15-intel }
+          - { versuch: 3, mac: macos-15 }
+          - { versuch: 4, mac: macos-26 }
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 110
     permissions:
       contents: write
