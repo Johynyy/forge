@@ -130,6 +130,13 @@ check(sm.currentExercise == 5 && sm.restEnd == nil, "Supersatz: ohne Pause zur P
 sm.complete(exercise: 5, set: 0)
 check(sm.currentExercise == 4 && sm.restEnd != nil, "Supersatz: Pause nach der Runde")
 
+// Früheren Satz löschen: der gewählte Satz bleibt gewählt.
+let del = WorkoutSessionModel(plan: SamplePlans.all[0], custom: [], last: [:])
+del.addSet(to: 0); del.complete(exercise: 0, set: 0); del.currentSet = 2
+let chosen = del.currentDraftSet?.id
+del.removeSet(exercise: 0, set: 0)
+equal(del.currentDraftSet?.id, chosen, "früheren Satz löschen: der gewählte Satz bleibt gewählt")
+
 // MARK: 6. Backup und kaputte Datei
 
 store.flush()
@@ -168,6 +175,20 @@ check(updated.logs == old.logs && updated.plans.map(\.name) == ["Tag A", "Tag B"
 equal(AppData.read(Storage.beforeNewPlan)?.logs.count, 9, "beschädigt beim Update: Sicherung vor dem Plan ist lesbar")
 updated.flush()
 
+// Datei noch gesperrt (nach einem Neustart des iPhones), und die Uhr schickt schon ein Training.
+let parked = Storage.folder.appendingPathComponent("geparkt")
+try! FileManager.default.moveItem(at: Storage.main, to: parked)
+try! FileManager.default.createDirectory(at: Storage.main, withIntermediateDirectories: false) // da, aber nicht lesbar
+let locked = AppStore()
+var fromWatch = updated.logs[0]
+fromWatch.id = UUID()
+locked.addLog(fromWatch)
+try! FileManager.default.removeItem(at: Storage.main)
+try! FileManager.default.moveItem(at: parked, to: Storage.main)
+locked.load(); locked.flush()
+check(locked.logs.count == updated.logs.count + 1 && AppData.read(Storage.main)?.logs.contains(fromWatch) == true,
+      "Training von der Uhr geht nicht verloren, wenn das iPhone noch gesperrt ist")
+
 // MARK: 7. Kleinigkeiten
 
 equal(Fmt.weight(52.5), "52.5", "Gewicht mit Komma"); equal(Fmt.weight(60), "60", "Gewicht ohne Komma")
@@ -182,6 +203,12 @@ let yesterday = line!.entry(due: noon, created: Date())
 check(yesterday.date == noon && yesterday.meal == .mittag, "Erinnerung mit Zeitpunkt gestern Mittag landet dort")
 let made = Date().addingTimeInterval(-60)
 equal(line!.entry(due: Date().addingTimeInterval(3600), created: made).date, made, "Fälligkeit in der Zukunft: es zählt, wann sie entstand")
+equal(FoodImport.parse(reminder: "FORGE 1'200;60;40;130 Raclette", notes: nil)?.total.kcal, 1200, "Erinnerung: 1'200 kcal werden nicht zu 200")
+equal(FoodImport.parse(reminder: "FORGE 1.200;60;40;130 Raclette", notes: nil)?.total.kcal, 1200, "Erinnerung: 1.200 kcal werden nicht zu 1.2")
+var dayOnly = Calendar.current.dateComponents([.year, .month, .day], from: noon)
+equal(FoodImport.mealTime(dayOnly, created: Date()).map { Calendar.current.component(.hour, from: $0) }, 12, "Fälligkeit gestern ohne Uhrzeit: Mittag statt Mitternacht")
+dayOnly = Calendar.current.dateComponents([.year, .month, .day], from: made)
+equal(FoodImport.mealTime(dayOnly, created: made), made, "Fälligkeit heute ohne Uhrzeit: es zählt, wann sie entstand")
 let store2 = updated.foods.count
 updated.saveFood(yesterday); updated.flush(); wait()
 check(updated.foods.count == store2 + 1 && AppData.read(Storage.main)?.foods.contains(yesterday) == true, "Mahlzeit von Claude ist gespeichert")

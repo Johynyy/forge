@@ -14,7 +14,7 @@ Nur Erinnerungen, die mit `FORGE` und den vier Zahlen beginnen, werden übernomm
 
 1. Claude antwortet mit einem Link, der mit `forge://essen` beginnt.
 
-2. Link antippen → FORGE öffnet sich mit den Werten. Klappt das Antippen nicht: Link kopieren → FORGE → Ernährung → **Essen eintragen** → **Einfügen**.
+2. Link antippen → FORGE öffnet sich mit den Werten. Klappt das Antippen nicht: Link kopieren → FORGE → Ernährung → **Essen eintragen** → **Einsetzen**.
 
 3. Portion prüfen, dann **Eintragen**.
 

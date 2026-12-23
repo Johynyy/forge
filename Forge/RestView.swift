@@ -94,7 +94,7 @@ struct RestView: View {
             HStack(spacing: 14) {
                 ExerciseThumb(exerciseId: ex.exerciseId, size: 60)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ex.name).font(.app(15)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    Text(ex.name).font(.app(15)).foregroundStyle(Theme.secondary).lineLimit(2)
                     Text(Fmt.set(set.weight, set.reps)).font(.display(26))
                     if let note = ex.note { Text(note).font(.app(14)).foregroundStyle(Theme.secondary).lineLimit(1) }
                 }

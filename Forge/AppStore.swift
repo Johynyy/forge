@@ -21,7 +21,8 @@ final class AppStore: ObservableObject {
     /// Wird nach jeder Änderung aufgerufen (Abgleich mit der Uhr).
     var onChange: (() -> Void)?
 
-    private var ready = false
+    /// Erst nach dem Laden wird gespeichert. Vorher darf niemand etwas eintragen, es ginge beim Laden verloren.
+    private(set) var ready = false
     private var planVersion = AppData.currentPlanVersion
     private var pendingSave: DispatchWorkItem?
     private let disk = DispatchQueue(label: "forge.storage", qos: .userInitiated)
@@ -61,6 +62,9 @@ final class AppStore: ObservableObject {
             let before = raw ?? (try? JSONEncoder.forge.encode(data))
             if let before, Storage.secureBeforeNewPlan(before) { data.adoptCurrentPlan() }
         }
+        // Kam schon etwas an, bevor die Datei lesbar war (z. B. ein Training von der Uhr nach einem Neustart), bleibt es dabei.
+        data.logs += logs.filter { early in !data.logs.contains { $0.id == early.id } }
+        data.foods += foods.filter { early in !data.foods.contains { $0.id == early.id } }
         apply(data)
         if let saved = try? Data(contentsOf: Storage.activeWorkout) {
             activeWorkout = try? JSONDecoder.forge.decode(WorkoutSessionModel.Snapshot.self, from: saved)

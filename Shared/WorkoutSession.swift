@@ -355,7 +355,10 @@ final class WorkoutSessionModel: ObservableObject {
     func removeSet(exercise e: Int, set s: Int) {
         guard exercises.indices.contains(e), exercises[e].sets.indices.contains(s), exercises[e].sets.count > 1 else { return }
         exercises[e].sets.remove(at: s)
-        if currentExercise == e && currentSet >= exercises[e].sets.count { currentSet = exercises[e].sets.count - 1 }
+        guard currentExercise == e else { return }
+        // Ein früherer Satz fällt weg: Der gewählte Satz bleibt gewählt.
+        if s < currentSet { currentSet -= 1 }
+        currentSet = min(currentSet, exercises[e].sets.count - 1)
     }
 
     /// Bewegtes Gewicht bis jetzt (ohne Aufwärmsätze).

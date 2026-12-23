@@ -81,7 +81,7 @@ struct WorkoutOverviewSheet: View {
         return HStack(spacing: 12) {
             ExerciseThumb(exerciseId: ex.exerciseId, size: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text(ex.name).font(.app(16, .semibold)).lineLimit(1)
+                Text(ex.name).font(.app(16, .semibold)).lineLimit(2).multilineTextAlignment(.leading)
                 Text("\(ex.doneCount) von \(ex.sets.count) Sätzen\(model.supersetGroup(of: i).count > 1 ? " · Supersatz" : "")")
                     .font(.app(14)).foregroundStyle(Theme.secondary)
             }

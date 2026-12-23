@@ -166,8 +166,11 @@ struct NextWorkoutCard: View {
                         PlanBadge(letter: plan.letter, size: 72, filled: true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(store.nextTrainingLabel).font(.app(15, .semibold)).foregroundStyle(Theme.accentText)
-                            Text(plan.name).font(.display(32)).lineLimit(1).minimumScaleFactor(0.6)
-                            Text(regions).font(.app(14)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                            ViewThatFits(in: .horizontal) {
+                                Text(plan.name).font(.display(32)).lineLimit(1)
+                                Text(plan.name).font(.display(22)).lineLimit(2).multilineTextAlignment(.leading)
+                            }
+                            Text(regions).font(.app(14)).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.leading)
                         }
                         Spacer(minLength: 0)
                         Chevron().padding(.top, 6)

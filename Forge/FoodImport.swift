@@ -72,9 +72,12 @@ extension FoodImport {
     /// Erinnerung von Claude. Titel: `FORGE 650;35;25;70 Reis mit Rind` (kcal;Eiweiss;Fett;Kohlenhydrate Name).
     /// Steht in Titel oder Notiz ein forge://essen-Link, gilt dieser (dort sind die einzelnen Lebensmittel drin).
     static func parse(reminder title: String, notes: String?) -> FoodImport? {
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard title.lowercased().hasPrefix("forge") else { return nil }
         if let link = parse(text: notes ?? "") ?? parse(text: title) { return link }
+        // Tausender wie 1'200 zusammenziehen, sonst würden daraus 200 kcal.
+        title = title.replacingOccurrences(of: #"(?<=\d)['’](?=\d{3}(?!\d))"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?<![\d.,;])(\d)[.,](\d{3})(?=\s*;)"#, with: "$1$2", options: .regularExpression)
         let number = #"(\d+(?:[.,]\d+)?)"#
         guard let regex = try? NSRegularExpression(pattern: [number, number, number, number].joined(separator: #"\s*;\s*"#)),
               let match = regex.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
@@ -89,6 +92,15 @@ extension FoodImport {
         let macros = Macros(kcal: values[0], protein: values[1], carbs: values[3], fat: values[2])
         return FoodImport(title: name, meal: nil, items: [FoodItem(name: name, grams: nil, macros: macros)],
                           confidence: nil, note: notes.flatMap { $0.isEmpty ? nil : String($0.prefix(300)) })
+    }
+
+    /// Zeitpunkt aus der Fälligkeit. Hat sie keine Uhrzeit (nur ein Tag), wäre das Mitternacht:
+    /// Am Tag der Erinnerung zählt dann, wann sie entstand, an einem anderen Tag der Mittag.
+    static func mealTime(_ due: DateComponents?, created: Date) -> Date? {
+        let cal = Calendar.current
+        guard let due, let date = cal.date(from: due) else { return nil }
+        if due.hour != nil { return date }
+        return cal.isDate(date, inSameDayAs: created) ? created : cal.date(bySettingHour: 12, minute: 0, second: 0, of: date)
     }
 
     /// Fälligkeit in der Vergangenheit = Zeitpunkt des Essens (z. B. „gestern Abend“), sonst zählt, wann die Erinnerung entstand.

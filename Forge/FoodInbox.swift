@@ -10,7 +10,9 @@ final class FoodInbox: ObservableObject {
     private let events = EKEventStore()
     private var observer: NSObjectProtocol?
     private var running = false
-    /// Schon übernommen, falls das Abhaken einmal nicht klappt.
+    /// Seit dem Start eingetragen. Verhindert doppelte Einträge, solange das Speichern noch nicht bestätigt ist.
+    private var taken = Set<String>()
+    /// Schon übernommen und gespeichert, falls das Abhaken einmal nicht klappt.
     private var done: [String] {
         get { UserDefaults.standard.stringArray(forKey: "foodInboxDone") ?? [] }
         set { UserDefaults.standard.set(Array(newValue.suffix(200)), forKey: "foodInboxDone") }
@@ -39,7 +41,7 @@ final class FoodInbox: ObservableObject {
     /// Holt neue Mahlzeiten ab: beim Öffnen der App und sobald sich die Erinnerungen ändern.
     func collect(into store: AppStore) {
         updateAccess()
-        guard access == .on, !running, !DemoData.isEnabled else { return }
+        guard access == .on, store.ready, !running, !DemoData.isEnabled else { return }
         if observer == nil {
             observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: events, queue: .main) { [weak self, weak store] _ in
                 if let store { self?.collect(into: store) }
@@ -57,18 +59,31 @@ final class FoodInbox: ObservableObject {
     }
 
     private func take(_ reminders: [EKReminder], into store: AppStore) {
-        var changed = false
+        var meals: [EKReminder] = []
         for r in reminders {
             guard let food = FoodImport.parse(reminder: r.title ?? "", notes: r.notes) else { continue }
-            if !done.contains(r.calendarItemIdentifier) {
-                let due = r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
-                store.saveFood(food.entry(due: due, created: r.creationDate ?? Date()))
-                done.append(r.calendarItemIdentifier)
-            }
-            r.isCompleted = true
-            changed = (try? events.save(r, commit: false)) != nil || changed
+            meals.append(r)
+            let id = r.calendarItemIdentifier
+            guard !done.contains(id), taken.insert(id).inserted else { continue }
+            let created = r.creationDate ?? Date()
+            store.saveFood(food.entry(due: FoodImport.mealTime(r.dueDateComponents, created: created), created: created))
         }
-        if changed { try? events.commit() }
+        guard !meals.isEmpty else { return }
+        // Zuerst speichern, dann abhaken: Klappt das Speichern nicht (z. B. Speicher voll), bleibt die Erinnerung offen.
+        store.flush()
+        DispatchQueue.main.async { [weak self, weak store] in
+            guard let self, let store, !store.saveFailed else { return }
+            self.tickOff(meals)
+        }
+    }
+
+    private func tickOff(_ meals: [EKReminder]) {
+        done += meals.map(\.calendarItemIdentifier).filter { !done.contains($0) }
+        for r in meals {
+            r.isCompleted = true
+            try? events.save(r, commit: false)
+        }
+        try? events.commit()
     }
 }
 

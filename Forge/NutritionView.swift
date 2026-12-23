@@ -132,7 +132,7 @@ private struct MealsCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.title).font(.app(16)).lineLimit(2).multilineTextAlignment(.leading)
                 Text("\(Int(m.protein.rounded())) g Eiweiss · \(Int(m.carbs.rounded())) g Kohlenh. · \(Int(m.fat.rounded())) g Fett")
-                    .font(.app(13)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.app(13)).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.leading)
             }
             Spacer(minLength: 8)
             Text(Fmt.number(m.kcal)).font(.app(16, .semibold)).monospacedDigit()

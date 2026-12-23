@@ -452,8 +452,8 @@ struct ValueControl: View {
                 TextField(Fmt.weight(value), text: $text)
                     .keyboardType(decimals ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.center)
-                    .font(.display(44))
-                    .minimumScaleFactor(0.5)
+                    // Feste Grösse: Mit minimumScaleFactor schrumpft iOS das Feld auf die Hälfte, auch wenn Platz ist.
+                    .font(.display(text.count < 6 ? 44 : 34))
                     .focused($focused)
                     .fixedSize(horizontal: text.count < 6, vertical: true)
                     .accessibilityLabel(label)
