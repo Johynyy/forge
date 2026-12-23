@@ -66,6 +66,9 @@ struct RootView: View {
         }
         .onAppear {
             if DemoData.isEnabled { DemoData.open(nav, store) }
+            #if targetEnvironment(simulator)
+            DemoScroll.start()
+            #endif
             // Nur für automatische Screenshots: Link-Import ohne iOS-Abfrage testen.
             if DemoData.isEnabled, let link = UserDefaults.standard.string(forKey: "demoFoodLink"),
                let i = FoodImport.parse(text: link) { nav.tab = .food; foodImport = i }
@@ -88,3 +91,27 @@ struct RootView: View {
         }
     }
 }
+
+#if targetEnvironment(simulator)
+/// Nur für automatische Screenshots: scrollt den vordersten Bildschirm wie mit dem Finger (`-demoScroll 700`).
+private enum DemoScroll {
+    static func start() {
+        guard DemoData.scrolled > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            var top = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            guard let view = top?.view else { return }
+            let lists = scrollViews(in: view).filter { $0.contentSize.height > $0.bounds.height && $0.bounds.height > 300 }
+            guard let list = lists.max(by: { $0.bounds.height < $1.bounds.height }) else { return }
+            let lowest = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+            list.setContentOffset(CGPoint(x: 0, y: min(DemoData.scrolled - list.adjustedContentInset.top, lowest)), animated: false)
+        }
+    }
+
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        guard !view.isHidden, view.alpha > 0 else { return [] }
+        return (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews(in: $0) }
+    }
+}
+#endif

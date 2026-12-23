@@ -199,6 +199,9 @@ private struct TrendCard: View {
     var body: some View {
         let data = buckets
         let average = data.isEmpty ? 0 : data.reduce(0) { $0 + $1.value } / Double(data.count)
+        // Beschriftung genau am Anfang der Balken, höchstens sechs.
+        let step = max(1, Int((Double(data.count) / 6).rounded(.up)))
+        let ticks = stride(from: 0, to: data.count, by: step).map { data[$0].start }
         Card {
             HStack {
                 Text(monthly ? "Pro Monat" : "Pro Woche").font(.app(17, .semibold))
@@ -208,12 +211,12 @@ private struct TrendCard: View {
                 } label: { Chip(text: metric.rawValue, icon: "chevron.up.chevron.down") }
             }
             Chart(data) { b in
-                BarMark(x: .value("Zeit", b.start, unit: unit), y: .value(metric.rawValue, b.value), width: .ratio(0.62))
+                BarMark(x: .value("Zeit", b.start, unit: unit, calendar: AppStore.weekCalendar), y: .value(metric.rawValue, b.value), width: .ratio(0.62))
                     .foregroundStyle(b.current ? Theme.accent : Theme.secondary.opacity(0.45))
                     .cornerRadius(4)
             }
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: monthly ? 6 : 4)) { _ in
+                AxisMarks(values: ticks) { _ in
                     AxisValueLabel(format: monthly ? Date.FormatStyle(locale: Fmt.locale).month(.abbreviated)
                                                    : Date.FormatStyle(locale: Fmt.locale).day().month(.abbreviated))
                 }

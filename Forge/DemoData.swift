@@ -14,7 +14,7 @@ enum DemoData {
     /// Startargument gesetzt? Damit öffnen die Screenshots einen bestimmten Bildschirm.
     static func wants(_ key: String) -> Bool { isEnabled && UserDefaults.standard.bool(forKey: key) }
 
-    /// Seite für einen Screenshot nach unten schieben (`-demoScroll 700`).
+    /// Seite für einen Screenshot so weit nach unten scrollen (`-demoScroll 700`).
     static var scrolled: CGFloat { isEnabled ? CGFloat(UserDefaults.standard.integer(forKey: "demoScroll")) : 0 }
 
     static func make() -> AppData {

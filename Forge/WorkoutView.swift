@@ -369,7 +369,7 @@ struct SetPanel: View {
                     .font(.display(17, .bold))
             }
             .foregroundStyle(set.done ? Theme.onAccent : (current ? .primary : Theme.secondary))
-            .padding(.horizontal, 14).frame(minWidth: 76, minHeight: 48)
+            .padding(.horizontal, 14).padding(.vertical, 5).frame(minWidth: 76, minHeight: 48)
             .background(set.done ? Theme.accent : Theme.control, in: shape)
             .overlay { if current { shape.strokeBorder(set.done ? Color.primary : Theme.accentText, lineWidth: 2) } }
         }

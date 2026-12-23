@@ -92,7 +92,8 @@ struct WeeklyReportView: View {
                         Stat(value: "\(r.sets)", label: "Sätze", size: 30)
                         Stat(value: Fmt.number(r.volume), unit: "kg", label: "bewegt", size: 30)
                     }
-                    if r.previousVolume > 0 && r.volume > 0 {
+                    // Eine laufende Woche mit einer ganzen zu vergleichen, wäre immer ein Minus.
+                    if week < 0 && r.previousVolume > 0 && r.volume > 0 {
                         HStack {
                             Text("Bewegtes Gewicht zur Vorwoche").font(.app(15)).foregroundStyle(Theme.secondary)
                             Spacer()

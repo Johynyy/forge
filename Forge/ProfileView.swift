@@ -22,7 +22,7 @@ struct ProfileView: View {
                     link(.training, "calendar", "Training", trainingSummary)
                     link(.food, "fork.knife", "Ernährung und Körperdaten", "Ziel +\(store.settings.surplus) kcal")
                     link(.health, "heart.fill", "Apple Health", health.totalToday > 0 ? "Verbunden" : "Noch keine Daten")
-                    link(.backup, "externaldrive.fill", "Datensicherung", "\(store.logs.count) Trainings gesichert")
+                    link(.backup, "externaldrive.fill", "Datensicherung", AppStore.lastBackupExport.map { "Letztes Backup: \(Fmt.dayFormatter.string(from: $0))" } ?? "Noch kein Backup ausserhalb der App")
                     link(.app, "app.badge", "App erneuern", AppExpiry.daysLeft.map { "Noch \(max($0, 0)) Tag\($0 == 1 ? "" : "e") gültig" } ?? "Gültigkeit unbekannt")
                 }
                 HStack {
@@ -121,12 +121,14 @@ private struct BodyEntriesView: View {
                         Button("Löschen", role: .destructive) { store.body.removeAll { $0.id == e.id } }
                     }
                 }
+            } header: {
+                Text("Einträge").font(.display(36)).foregroundStyle(.primary).textCase(nil)
+                    .accessibilityAddTraits(.isHeader).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 14, trailing: 0))
             } footer: {
                 Text("Nach links wischen zum Löschen.")
             }
         }
         .screenBackground()
-        .navigationTitle("Einträge")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

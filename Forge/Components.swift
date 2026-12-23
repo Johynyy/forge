@@ -33,7 +33,6 @@ struct Page<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.page)
             .padding(.bottom, 28)
-            .offset(y: -DemoData.scrolled)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background.ignoresSafeArea())
