@@ -76,14 +76,30 @@ enum Storage {
     }
 
     /// Eine Kopie pro Wochentag: so gibt es immer die letzten 7 Tage, falls die Hauptdatei beschädigt wird.
-    static func dailyCopy(_ encoded: Data) {
+    /// Kommt am selben Tag ein Training dazu, wird die Kopie erneuert. Werden es weniger, bleibt sie, wie sie ist.
+    static func dailyCopy(_ encoded: Data, workouts: Int) {
+        let defaults = UserDefaults.standard
         let today = AppStore.dayKeyFormatter.string(from: Date())
-        guard UserDefaults.standard.string(forKey: "autoCopyDay") != today else { return }
+        let copied = defaults.object(forKey: "autoCopyWorkouts") as? Int ?? -1
+        guard defaults.string(forKey: "autoCopyDay") != today || workouts > copied else { return }
         let weekday = Calendar.current.component(.weekday, from: Date())
         if (try? write(encoded, to: folder.appendingPathComponent("forge-auto-\(weekday).json"))) != nil {
-            UserDefaults.standard.set(today, forKey: "autoCopyDay")
+            defaults.set(today, forKey: "autoCopyDay")
+            defaults.set(workouts, forKey: "autoCopyWorkouts")
         }
     }
+
+    /// Nach dem Laden eines Backups gehört der neue Stand in die Tageskopie. Der alte liegt schon in einer eigenen Datei.
+    static func renewDailyCopy() { UserDefaults.standard.removeObject(forKey: "autoCopyDay") }
+
+    /// Bester Stand, wenn die Hauptdatei nicht lesbar ist: die neueste Tageskopie, sonst die neueste andere Sicherung.
+    static func newestReadable() -> AppData? {
+        let all = backups()
+        guard let best = all.first(where: { $0.title == autoTitle }) ?? all.first else { return nil }
+        return AppData.read(best.url)
+    }
+
+    private static let autoTitle = "Automatische Tageskopie"
 
     struct Backup: Identifiable {
         let url: URL
@@ -98,12 +114,14 @@ enum Storage {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         return files.compactMap { url -> Backup? in
             let name = url.lastPathComponent
-            guard name.hasSuffix(".json"), url != main, url != activeWorkout, name.hasPrefix("forge-"),
+            // Über den Namen vergleichen: iOS nennt denselben Ordner einmal /var und einmal /private/var.
+            guard name.hasSuffix(".json"), name.hasPrefix("forge-"),
+                  name != main.lastPathComponent, name != activeWorkout.lastPathComponent,
                   let data = AppData.read(url) else { return nil }
             let title: String
             if name == beforeNewPlan.lastPathComponent { title = "Vor dem neuen Plan" }
             else if name.contains("before-restore") { title = "Vor dem Laden eines Backups" }
-            else if name.contains("auto") { title = "Automatische Tageskopie" }
+            else if name.contains("auto") { title = autoTitle }
             else { title = "Sicherheitskopie" }
             let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             return Backup(url: url, title: title, date: date, workouts: data.logs.count)

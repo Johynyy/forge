@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -96,10 +96,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Verschiedene Macs, damit nicht alle auf dieselbe Warteschlange warten.
+        # Intel-Macs: die neueren sind bei GitHub oft stundenlang nicht frei.
         include:
-          - { set: dunkel, os: macos-latest }
-          - { set: hell1, os: macos-15 }
+          - { set: dunkel, os: macos-15-intel }
+          - { set: hell1, os: macos-15-intel }
           - { set: hell2, os: macos-15-intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75

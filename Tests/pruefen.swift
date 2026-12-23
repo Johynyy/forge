@@ -144,11 +144,29 @@ check(store.logs.count == 9 && store.plans.map(\.name) == ["Tag A", "Tag B", "Ta
 let garbage = Storage.folder.appendingPathComponent("kaputt.json")
 try! Data("x".utf8).write(to: garbage)
 check((try? store.restoreBackup(from: garbage)) == nil && store.logs.count == 9, "kaputtes Backup ändert nichts")
+check(!Storage.backups().contains { $0.id == Storage.main.lastPathComponent }, "Hauptdatei steht nicht als Sicherung in der Liste")
+
+// Die Tageskopie ist von heute früh, danach kommt noch ein Training dazu.
+var extra = store.logs[0]
+extra.id = UUID()
+store.logs.append(extra)
 store.flush()
 try! Data("{ kaputt".utf8).write(to: Storage.main)
 let rescued = AppStore()
 wait()
-check(rescued.logs.count >= 9, "beschädigte Datei: Daten kommen aus der Tageskopie (\(rescued.logs.count) Trainings)")
+equal(rescued.logs.count, 10, "beschädigte Datei: alle Trainings aus der Tageskopie, auch das von heute")
+rescued.flush()
+
+// Datei ist genau beim Update beschädigt: gerettet wird der alte Stand, und in die Sicherung kommt kein Müll.
+try! FileManager.default.removeItem(at: Storage.beforeNewPlan)
+for b in Storage.backups() { try! FileManager.default.removeItem(at: b.url) }
+try! before.write(to: Storage.folder.appendingPathComponent("forge-auto-1.json"))
+try! Data("{ kaputt".utf8).write(to: Storage.main)
+let updated = AppStore()
+wait()
+check(updated.logs == old.logs && updated.plans.map(\.name) == ["Tag A", "Tag B", "Tag C"], "beschädigt beim Update: Trainings gerettet, neuer Plan da")
+equal(AppData.read(Storage.beforeNewPlan)?.logs.count, 9, "beschädigt beim Update: Sicherung vor dem Plan ist lesbar")
+updated.flush()
 
 // MARK: 7. Kleinigkeiten
 

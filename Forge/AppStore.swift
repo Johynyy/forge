@@ -40,19 +40,18 @@ final class AppStore: ObservableObject {
     /// entsperrt), wird nichts geladen und vor allem nichts überschrieben. Beim nächsten Öffnen wird es neu versucht.
     func load() {
         guard !ready, !DemoData.isEnabled else { return }
-        let raw = try? Data(contentsOf: Storage.main)
+        var raw = try? Data(contentsOf: Storage.main)
         if raw == nil && FileManager.default.fileExists(atPath: Storage.main.path) { return }
         var data = AppData()
-        if let raw {
-            if let decoded = try? JSONDecoder.forge.decode(AppData.self, from: raw) {
+        if let found = raw {
+            if let decoded = try? JSONDecoder.forge.decode(AppData.self, from: found) {
                 data = decoded
             } else {
-                // Datei nicht lesbar: zuerst sichern, dann die neueste automatische Kopie nehmen.
+                // Datei nicht lesbar: zuerst sichern, dann die neueste Kopie nehmen.
                 let copy = Storage.folder.appendingPathComponent("forge-data-backup-\(Int(Date().timeIntervalSince1970)).json")
-                try? Storage.write(raw, to: copy)
-                if let newest = Storage.backups().first(where: { $0.title == "Automatische Tageskopie" }) {
-                    data = AppData.read(newest.url) ?? data
-                }
+                try? Storage.write(found, to: copy)
+                raw = nil // Sonst käme die kaputte Datei in die Sicherung vor dem neuen Plan.
+                data = Storage.newestReadable() ?? data
             }
         }
         if !data.seeded {
@@ -112,7 +111,7 @@ final class AppStore: ObservableObject {
         disk.async { [weak self] in
             let encoded = try? JSONEncoder.forge.encode(snapshot)
             let failed = encoded.map { (try? Storage.write($0, to: Storage.main)) == nil } ?? true
-            if let encoded { Storage.dailyCopy(encoded) }
+            if let encoded { Storage.dailyCopy(encoded, workouts: snapshot.logs.count) }
             DispatchQueue.main.async { [weak self] in
                 if let self, self.saveFailed != failed { self.saveFailed = failed }
             }
@@ -205,6 +204,7 @@ final class AppStore: ObservableObject {
         }
         ready = false
         apply(restored)
+        Storage.renewDailyCopy()
         ready = true
         saveNow()
         disk.sync {}
